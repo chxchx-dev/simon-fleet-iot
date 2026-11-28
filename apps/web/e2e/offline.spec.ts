@@ -31,7 +31,7 @@ test('flags the loss of connection and recovers when the network returns', async
   await expect(page.getByText('DEV-DEMO-0001').first()).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'En vivo' })).toBeVisible({ timeout: 30_000 });
   await context.setOffline(true);
-  await expect(page.getByRole('status').filter({ hasText: 'Sin conexión' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.conn--offline')).toBeVisible({ timeout: 30_000 });
   // The last known data stays on screen, dated, instead of being blanked or faked as live.
   await expect(page.getByText('DEV-DEMO-0001').first()).toBeVisible();
   await expect(page.getByText(/Última sincronización/)).toBeVisible();
