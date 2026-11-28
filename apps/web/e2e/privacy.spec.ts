@@ -8,7 +8,7 @@ test.beforeAll(() => {
 test('admin sees real device ids and the alerts panel', async ({ page }) => {
   await login(page, ADMIN);
   await expect(page.getByText('DEV-DEMO-0001').first()).toBeVisible();
-  await expect(page.getByText('Alertas activas')).toBeVisible();
+  await expect(page.getByText('Alertas activas', { exact: true })).toBeVisible();
 });
 
 test('operator never receives real ids or alerts in the UI, storage or network', async ({ page }) => {
@@ -23,7 +23,7 @@ test('operator never receives real ids or alerts in the UI, storage or network',
 
   await login(page, OPERATOR);
   await expect(page.getByText('DEV-****-0001').first()).toBeVisible();
-  await expect(page.getByText('Alertas activas')).toHaveCount(0);
+  await expect(page.getByText('Alertas activas', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /alertas/i })).toHaveCount(0);
   await expect.poll(() => bodies.some(b => b.includes('vehicles'))).toBe(true);
 

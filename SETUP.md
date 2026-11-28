@@ -2,7 +2,7 @@
 
 ## Requisitos
 
-Docker Engine + Compose v2; Git; Node >=22 (`.nvmrc`) + Corepack/pnpm 10; .NET SDK 10.0.x (`global.json`; sin sudo: `dotnet-install.sh --channel 10.0` en `$HOME/.dotnet` y exportar `DOTNET_ROOT` y `PATH`); Python 3 para smoke. Para Android: Android Studio/SDK/JDK compatible con Expo SDK 54, emulador o dispositivo. No instalar todo si solo se desea ejecutar web con Docker.
+Docker Engine + Compose v2; Git; Node >=22 (`.nvmrc`) + Corepack/pnpm 10; .NET SDK 10.0.x (`global.json`; sin sudo: `dotnet-install.sh --channel 10.0` en `$HOME/.dotnet` y exportar `DOTNET_ROOT` y `PATH`); Python 3 para smoke. Para Android: Android Studio/SDK/JDK compatible con Expo SDK 58, emulador o dispositivo. No instalar todo si solo se desea ejecutar web con Docker.
 
 ```bash
 cp .env.example .env
@@ -56,16 +56,16 @@ python3 scripts/smoke.py
 
 El smoke inserta telemetría demo y modifica la base de datos; no correr contra producción. Detén el simulador antes del smoke para evitar carreras en las lecturas. Utiliza base de datos limpia si quieres verificar predicción y alerta de forma determinista.
 
-## Mobile Android
+## Mobile (Expo Go)
+
+Con la pila Docker arriba y el teléfono en la misma red Wi-Fi (Expo Go instalado, compatible con SDK 58):
 
 ```bash
-cp apps/mobile/.env.example apps/mobile/.env
-pnpm --filter @simon/mobile exec expo install --check
-pnpm --filter @simon/mobile android
-pnpm --filter @simon/mobile start
+cp apps/mobile/.env.example apps/mobile/.env   # EXPO_PUBLIC_API_URL=http://<IP-LAN-del-equipo>:8080
+pnpm --filter @simon/mobile start               # expo start --go; escanea el QR con Expo Go
 ```
 
-Emulador Android: API `http://10.0.2.2:8080`. Dispositivo físico: IP LAN del equipo anfitrión, misma red y firewall; para HTTP local puede ser necesario habilitar cleartext solo en dev build o usar túnel HTTPS. No distribuir builds con HTTP abierto. Mapas nativos y push aún no están implementados. No prometemos compatibilidad iOS sin probarla.
+El equipo debe permitir los puertos 8080 (API) y 8081 (Metro) en su firewall. Emulador Android: `http://10.0.2.2:8080`. El mapa es nativo (`react-native-maps`; en Expo Go usa Google Maps en Android). La sesión se guarda en SecureStore y la caché (snapshot e históricos, caducidad de 24 h) en SQLite; ambas se borran al cerrar sesión o cambiar de usuario. HTTP en claro solo es aceptable en desarrollo local. El push real requiere un development build (no funciona en Expo Go) y aún no está implementado. No se promete compatibilidad iOS sin probarla.
 
 ## Detener / reiniciar
 
@@ -73,6 +73,14 @@ Emulador Android: API `http://10.0.2.2:8080`. Dispositivo físico: IP LAN del eq
 
 ## Validación
 
+```bash
+pnpm typecheck && pnpm test && pnpm build
+dotnet test apps/api/Simon.Fleet.sln
+# E2E web: ver docs/TESTING.md (requiere LOGIN_RATE_LIMIT alto)
+python3 scripts/smoke.py
+```
+
+Resultados y alcance de cada nivel: [docs/TESTING.md](docs/TESTING.md).
 
 ## Migraciones
 
