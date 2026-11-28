@@ -25,6 +25,7 @@ services:
       Demo__Enabled: "true"
       Demo__AdminPassword: ${DEMO_ADMIN_PASSWORD:?set demo password}
       Demo__OperatorPassword: ${DEMO_OPERATOR_PASSWORD:?set demo password}
+      RateLimit__LoginPerMinute: ${LOGIN_RATE_LIMIT:-5}
       Cors__Origin: http://localhost:3000
     depends_on:
       postgres: {condition: service_healthy}
