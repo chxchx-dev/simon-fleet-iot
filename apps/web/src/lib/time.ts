@@ -45,3 +45,21 @@ export function formatAge(seconds: number | null): string {
   if (seconds < 86400) return `hace ${Math.floor(seconds / 3600)} h`;
   return `hace ${Math.floor(seconds / 86400)} d`;
 }
+
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/**
+ * Reader-friendly local date: "hoy, 09:03", "ayer, 23:10" or "28 nov, 09:03"
+ * (with the year when it is not the current one). Exact UTC stays in tooltips.
+ */
+export function formatFriendly(iso: string | number | Date, nowMs: number = Date.now()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const dayStart = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((dayStart(new Date(nowMs)) - dayStart(d)) / 86_400_000);
+  if (diffDays === 0) return `hoy, ${clock}`;
+  if (diffDays === 1) return `ayer, ${clock}`;
+  const year = d.getFullYear() === new Date(nowMs).getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}, ${clock}`;
+}
