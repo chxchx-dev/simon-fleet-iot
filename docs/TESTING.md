@@ -12,7 +12,7 @@ Este documento distingue lo que existe hoy de lo pendiente. No se listan pruebas
 | SignalR (hub) | 401 sin token/malformado/manipulado/expirado, cierre al expirar el token, operador sin `AlertsChanged`, admin con `AlertsChanged`, payload solo `vehicleId`, publicación tras persistir, fallo de publicación no rompe la ingesta, token nunca en logs, CORS del hub | xUnit + `WebApplicationFactory` + cliente SignalR (solo en el proyecto de tests), puerto de ingesta en memoria (`Hubs/FleetHubTests`) | Existe: 13 pruebas pasan |
 | Integración API + PostgreSQL real | Login admin/operador/incorrecto, snapshot enmascarado y sin alertas para operador, `/alerts` 401/403/200, ingesta persistida y recuperada tras reiniciar el host, duplicado sin fila nueva, inválido 400, JSON malformado 400, dispositivo desconocido 404, clave de dispositivo incorrecta/ausente 401, 10 L a 8 L en 10 min crea alerta de ~40 min, lectura tardía solo guarda histórico, recarga resuelve la alerta, 20 ingestas simultáneas (mismo evento: 1 fila; eventos distintos: 20 filas), histórico `from`/`to`/`limit` y validaciones, `/health`, migración y datos demo | xUnit + `WebApplicationFactory` + Testcontainers.PostgreSql (`postgres:17-alpine`), una base de datos nueva por prueba (`Postgres/*`), `[Trait("Category","Integration")]` | Existe: 20 pruebas pasan (2026-11-28) |
 | Smoke | Salud, auth, roles, enmascarado, ingesta, duplicado (200), alerta, histórico (limit/from/to, 400/404), dato tardío, dispositivo desconocido, combustible inválido y clave de dispositivo incorrecta contra la pila Docker | `scripts/smoke.py` | Existe: ejecutado con éxito (ver `docs/TESTING.md`) |
-| E2E web | Login, vista admin vs operador (enmascarado), recarga offline con datos fechados, reconexión, limpieza de caché al logout | Playwright | Pendiente |
+| E2E web | Login correcto/incorrecto, token fuera de localStorage, vista admin vs operador (ID real, alertas, enmascarado en UI, storage y respuestas REST), `/alerts` 403 para operador y 401 sin token, limpieza de caché al logout y al cambiar de identidad, recarga sin red desde el service worker con datos fechados, pérdida y recuperación de conexión | Playwright (`apps/web/e2e`, Chromium) contra la pila Docker | Existe: 9 pruebas pasan (2026-11-28) |
 | Mobile | Listado y SQLite offline | Manual documentado en dispositivo/emulador | Pendiente; sin automatización prevista |
 
 ## Cómo ejecutar
@@ -40,6 +40,13 @@ pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm build
 
+# E2E web (pila levantada; el límite de login se sube solo para esta corrida)
+cp .env.example .env
+LOGIN_RATE_LIMIT=100 docker compose up --build -d postgres api web
+pnpm --filter @simon/web exec playwright install chromium
+set -a; . ./.env; set +a
+pnpm --filter @simon/web test:e2e
+
 # Smoke (DB limpia, simulador detenido)
 cp .env.example .env
 docker compose up --build -d postgres api web
@@ -52,4 +59,5 @@ docker compose --profile demo down
 - Un resultado solo se registra como PASSED con salida real de la herramienta; si la herramienta no está disponible, el estado es BLOQUEADO.
 - Las pruebas de integración usan PostgreSQL real, no proveedor en memoria, para validar restricciones únicas e idempotencia.
 - Las pruebas de privacidad verifican que operadores nunca reciban ID real ni alertas en REST/WS/caché.
-- CI (`.github/workflows/ci.yml`) ejecuta `dotnet test` en dos pasos (`Category!=Integration` y `Category=Integration`, este último con Testcontainers sobre el Docker del runner) y `pnpm typecheck/build`; el smoke y Playwright se añadirán cuando existan.
+- CI (`.github/workflows/ci.yml`) ejecuta `dotnet test` en dos pasos (`Category!=Integration` y `Category=Integration`, este último con Testcontainers sobre el Docker del runner) y `pnpm typecheck/build`; el job `e2e` levanta la pila con Docker Compose y ejecuta Playwright (el smoke se ejecuta aparte, con el límite de login por defecto).
+- El E2E necesita `LOGIN_RATE_LIMIT` alto porque cada prueba inicia sesión y el límite por defecto es 5 por minuto por IP; el límite en sí lo cubren las pruebas de integración. El valor por defecto de `compose.yaml` sigue siendo 5.
