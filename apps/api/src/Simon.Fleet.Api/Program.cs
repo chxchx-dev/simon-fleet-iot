@@ -8,6 +8,8 @@ using Simon.Fleet.Api;
 using System.Text;
 var builder=WebApplication.CreateBuilder(args);
 var config=builder.Configuration;
+// The hub accepts access_token in the query string (WebSocket limitation). Request logging prints the full URL, so the token would reach the logs: keep that category at Warning.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
 var secret=config["Security:JwtSecret"] ?? throw new InvalidOperationException("Security:JwtSecret required");
 if(Encoding.UTF8.GetByteCount(secret)<32) throw new InvalidOperationException("JWT secret must have at least 32 bytes");
 var deviceKey=config["Security:DeviceKey"] ?? throw new InvalidOperationException("Security:DeviceKey required");
@@ -24,7 +26,8 @@ builder.Services.AddScoped<TelemetryIngestionService>();
 builder.Services.AddScoped<FleetQueryService>();
 builder.Services.AddAuthentication("ManualJwt").AddScheme<AuthenticationSchemeOptions,JwtHandler>("ManualJwt",_=>{});
 builder.Services.AddAuthorization();
-builder.Services.AddSignalR();
+builder.Services.AddSignalR(o=>o.MaximumReceiveMessageSize=1024); // clients never send hub messages
+builder.Services.AddScoped<FleetNotifier>();
 builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins(config["Cors:Origin"] ?? "http://localhost:3000").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddProblemDetails();
 builder.Services.AddLoginRateLimiting(config);
@@ -39,6 +42,6 @@ if(app.Environment.IsDevelopment() && config.GetValue<bool>("Demo:Enabled")) {
 }
 app.MapGet("/health",async (FleetDb db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.Ok(new {status="ok"}):Results.StatusCode(503));
 app.MapFleetApi(deviceKey);
-app.MapHub<FleetHub>("/hubs/fleet",o=>o.CloseOnAuthenticationExpiration=true).RequireAuthorization();
+app.MapHub<FleetHub>(FleetHub.Path,o=>o.CloseOnAuthenticationExpiration=true).RequireAuthorization();
 app.Run();
 public partial class Program { }
