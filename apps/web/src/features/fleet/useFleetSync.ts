@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@simon/api-client';
 import type { Session, Snapshot } from '@simon/contracts';
 import { createFleetConnection } from '@simon/realtime';
-import { API_BASE_URL, SYNC_INTERVAL_MS } from '../../lib/config';
+import { API_BASE_URL, SYNC_EVENT_DEBOUNCE_MS, SYNC_IDLE_INTERVAL_MS, SYNC_INTERVAL_MS } from '../../lib/config';
 import { type ConnectionStatus, type HubState, connectionStatus, toHubState } from './connection';
 import type { FleetData } from './fleetData';
 import { clockOffset } from './fleetView';
+import { pollIsDue } from './syncPolicy';
 
 export interface FleetSync {
   snapshot: Snapshot | null;
@@ -14,7 +15,7 @@ export interface FleetSync {
   source: 'network' | 'cache' | null;
   clockOffsetMs: number;
   status: ConnectionStatus;
-  /** True while a manual or automatic refresh request is in flight. */
+  /** True only while a refresh the user asked for is in flight; background syncs stay silent. */
   syncing: boolean;
   /** Manual refresh: re-fetches over REST (re-authorized) and retries the realtime link. */
   refresh(): Promise<boolean>;
@@ -41,7 +42,10 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
     let alive = true;
     let running = false;
     let pending = false;
+    let inflight: Promise<void> = Promise.resolve();
     let lastOk = false;
+    let lastAttempt = 0;
+    let debounce: ReturnType<typeof setTimeout> | null = null;
 
     const cached = data.cachedSnapshot();
     setSnapshot(cached);
@@ -49,12 +53,17 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
     setLastSyncOk(null);
     setBrowserOnline(navigator.onLine);
 
-    async function sync(): Promise<void> {
-      if (!alive) return;
+    function sync(): Promise<void> {
+      if (!alive) return Promise.resolve();
       // Coalesce bursts of invalidations into at most one follow-up request.
-      if (running) { pending = true; return; }
+      if (running) { pending = true; return inflight; }
       running = true;
-      setSyncing(true);
+      lastAttempt = Date.now();
+      inflight = run();
+      return inflight;
+    }
+
+    async function run(): Promise<void> {
       try {
         lastOk = false;
         const next = await data.snapshot();
@@ -70,12 +79,18 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
         setLastSyncOk(false);
       } finally {
         running = false;
-        if (alive) setSyncing(false);
         if (pending && alive) { pending = false; void sync(); }
       }
     }
 
-    const connection = createFleetConnection(API_BASE_URL, session.token, () => void sync(), () => {
+    // A realtime event only says "something changed". Wait a moment so a burst becomes one refetch,
+    // and skip it while the page is hidden (it catches up when visible again).
+    function onInvalidation() {
+      if (debounce) return;
+      debounce = setTimeout(() => { debounce = null; if (!document.hidden) void sync(); }, SYNC_EVENT_DEBOUNCE_MS);
+    }
+
+    const connection = createFleetConnection(API_BASE_URL, session.token, onInvalidation, () => {
       if (alive) setHub(toHubState(String(connection.state)));
     });
     function connect() {
@@ -88,23 +103,37 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
     }
 
     manual.current = async () => {
-      connect();
-      await sync();
-      return alive && lastOk;
+      if (!alive) return false;
+      setSyncing(true);
+      try {
+        connect();
+        await sync();
+        return alive && lastOk;
+      } finally {
+        if (alive) setSyncing(false);
+      }
     };
 
     const onOnline = () => { setBrowserOnline(true); void sync(); connect(); };
     const onOffline = () => setBrowserOnline(false);
+    const onVisible = () => { if (!document.hidden) { void sync(); connect(); } };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', onVisible);
 
     void sync();
     connect();
-    const timer = setInterval(() => { void sync(); connect(); }, SYNC_INTERVAL_MS);
+    const timer = setInterval(() => {
+      connect();
+      const linkUp = toHubState(String(connection.state)) === 'connected';
+      if (pollIsDue({ hidden: document.hidden, linkUp, sinceLastMs: Date.now() - lastAttempt, fallbackMs: SYNC_INTERVAL_MS, idleMs: SYNC_IDLE_INTERVAL_MS })) void sync();
+    }, SYNC_INTERVAL_MS);
 
     return () => {
       alive = false;
       clearInterval(timer);
+      if (debounce) clearTimeout(debounce);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       void connection.stop().catch(() => {});
