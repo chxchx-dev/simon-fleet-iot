@@ -6,7 +6,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@simon/api-client": "workspace:*",
@@ -19,6 +20,7 @@
     "recharts": "^3.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.54.2",
     "@types/node": "^22.0.0",
     "@types/react": "~19.1.0",
     "@types/react-dom": "~19.1.0",
