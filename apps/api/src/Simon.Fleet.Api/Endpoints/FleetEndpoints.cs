@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.SignalR;
 using Simon.Fleet.Application;
 using Simon.Fleet.Infrastructure;
 using System.Security.Claims;
@@ -30,7 +29,7 @@ public static class FleetEndpoints {
             };
         }).RequireAuthorization();
         api.MapGet("/alerts", async (FleetQueryService svc, CancellationToken ct) => Results.Ok(await svc.ActiveAlerts(ct))).RequireAuthorization(p => p.RequireRole("Admin"));
-        api.MapPost("/telemetry", async (IngestRequest request, HttpRequest http, TelemetryIngestionService ingestion, IHubContext<FleetHub> hub, ILogger<FleetHub> log, CancellationToken ct) => {
+        api.MapPost("/telemetry", async (IngestRequest request, HttpRequest http, TelemetryIngestionService ingestion, FleetNotifier notifier, CancellationToken ct) => {
             var supplied = http.Headers["X-Device-Key"].ToString();
             if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(supplied)), SHA256.HashData(Encoding.UTF8.GetBytes(deviceKey)))) return Results.Unauthorized();
             var outcome = await ingestion.Ingest(request, ct);
@@ -40,10 +39,7 @@ public static class FleetEndpoints {
                 case IngestStatus.Duplicate: return Results.Ok(new IngestResponse("duplicate", outcome.VehicleId, "none", false));
             }
             // Persisted (transaction committed) before any notification. Invalidation only: no serial or alert payload on the shared channel.
-            try {
-                await hub.Clients.All.SendAsync("TelemetryUpdated", new { vehicleId = outcome.VehicleId }, CancellationToken.None);
-                if (outcome.Alert != AlertChange.None) await hub.Clients.Group("admins").SendAsync("AlertsChanged", new { vehicleId = outcome.VehicleId }, CancellationToken.None);
-            } catch (Exception ex) { log.LogWarning(ex, "Telemetry persisted; realtime delivery failed"); }
+            await notifier.Publish(outcome);
             return Results.Ok(new IngestResponse("accepted", outcome.VehicleId, outcome.Alert.ToString().ToLowerInvariant(), outcome.Late));
         });
     }

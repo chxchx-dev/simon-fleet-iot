@@ -8,7 +8,7 @@ public sealed class JwtHandler(IOptionsMonitor<AuthenticationSchemeOptions> opti
         var header=Request.Headers.Authorization.ToString();
         string? token=header.StartsWith("Bearer ",StringComparison.OrdinalIgnoreCase)?header[7..]:null;
         // Browsers cannot set headers on WebSockets: the hub accepts access_token in the query string (documented risk in DESIGN.md).
-        if(token is null && Request.Path.StartsWithSegments("/hubs/fleet")) token=Request.Query["access_token"].FirstOrDefault();
+        if(token is null && Request.Path.StartsWithSegments(FleetHub.Path)) token=Request.Query["access_token"].FirstOrDefault();
         if(string.IsNullOrWhiteSpace(token)) return Task.FromResult(AuthenticateResult.NoResult());
         var result=jwt.Validate(token);
         if(result is null) return Task.FromResult(AuthenticateResult.Fail("Invalid token"));
