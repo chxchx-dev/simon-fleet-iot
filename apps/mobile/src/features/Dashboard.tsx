@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, useWindowDimensions, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, Bell, LogOut, Moon, Sun } from 'lucide-react-native';
+import { ArrowLeft, Bell, Circle, CircleDot, LogOut, Moon, Spline, Sun } from 'lucide-react-native';
 import type { Session } from '@simon/contracts';
 import type { ScrollViewInstance } from 'react-native';
 import { useAlertNotifications } from './useAlertNotifications';
 import { useFleetSync, type Link } from './useFleetSync';
 import { FleetMap, markerColor } from './FleetMap';
 import { VehicleDetail } from './VehicleDetail';
+import { useHistory } from './useHistory';
+import { holdTrack, NO_TRACK } from '../lib/track';
 import { SyncButton } from './SyncButton';
 import { RoadsArt } from './RoadsArt';
 import { BrandLogo } from './BrandLogo';
 import { ageSeconds, formatAge, formatFriendly, isStale } from '../lib/time';
 import { STALE_AFTER_SECONDS } from '../lib/config';
 import { radius, useTheme, type Palette } from '../theme';
+
+const NO_READINGS: never[] = [];
 
 type Filter = 'all' | 'alert' | 'stale' | 'ok';
 const FILTER_LABEL: Record<Filter, string> = { all: 'Todos', alert: 'Alertas', stale: 'Obsoletos', ok: 'Reportando' };
@@ -41,6 +45,17 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
   const vehicles = fleet.snapshot?.vehicles ?? [];
   const alerts = fleet.snapshot?.alerts ?? [];
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
+  // One request feeds both the charts and the map path. The path is a history snapshot: built once
+  // per vehicle (from network data when it arrives) and not redrawn on every sync; the pin carries
+  // the live position. Readings of a previous vehicle are never used.
+  const history = useHistory(session, selected?.id ?? null, fleet.syncedAt ?? 0);
+  const selectedKey = selected?.id ?? null;
+  const ownHistory = selectedKey !== null && history.vehicleId === selectedKey;
+  const [heldTrack, setHeldTrack] = useState(NO_TRACK);
+  const nextTrack = holdTrack(heldTrack, selectedKey, ownHistory ? history.points : NO_READINGS, ownHistory && !history.fromCache);
+  if (nextTrack !== heldTrack) setHeldTrack(nextTrack); // adjust state during render (React pattern), no effect round-trip
+  const track = nextTrack.track;
+  const trackSavedAt = !nextTrack.complete && ownHistory && history.fromCache ? history.savedAt : null;
 
   const stale = vehicles.filter((v) => v.latest && isStale(v.latest.recordedAt, nowMs, STALE_AFTER_SECONDS)).length;
   const reporting = vehicles.filter((v) => v.latest).length - stale;
@@ -50,11 +65,12 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
   const plateOf = (id: string) => vehicles.find((v) => v.id === id)?.plate ?? 'Vehículo';
   const linkColor = colors[LINK_COLOR[fleet.link]];
   const openAlerts = () => { notif.markSeen(); setMenu('alerts'); };
-  const goTo = (id: string) => { setMenu('none'); setTab('map'); select(id); };
+  const goTo = (id: string) => { setMenu('none'); setTab('map'); select(id, 'map'); };
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const scroller = useRef<ScrollViewInstance>(null);
   const detailY = useRef(0);
+  const mapY = useRef(0);
 
   // Most urgent first; matching is on plate only (never on the real device id).
   const rows = useMemo(() => {
@@ -68,9 +84,11 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
   }, [vehicles, alerts, nowMs, filter, query]);
   const statusLabel = { alert: 'Alerta', stale: 'Obsoleto', ok: 'Reportando' } as const;
 
-  const select = (id: string | null) => {
+  // On the map tab the map stays on screen (top of the scroll) with the detail below it;
+  // scrolling to the detail would leave only a sliver of the map and hide the vehicle.
+  const select = (id: string | null, onTab: typeof tab = tab) => {
     setSelectedId(id);
-    if (id) setTimeout(() => scroller.current?.scrollTo({ y: Math.max(detailY.current - 8, 0), animated: true }), 150);
+    if (id) setTimeout(() => scroller.current?.scrollTo({ y: Math.max((onTab === 'map' ? mapY.current : detailY.current) - 8, 0), animated: true }), 150);
     else scroller.current?.scrollTo({ y: 0, animated: true });
   };
 
@@ -179,11 +197,23 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
             {LEGEND.filter((l) => !l.admin || isAdmin).map((l) => (
               <View key={l.label} style={s.legendItem}><View style={[s.dot, { backgroundColor: colors[l.color] }]} /><Text style={s.muted}>{l.label}</Text></View>
             ))}
+            {track.start ? (
+              <>
+                <View style={s.legendItem}><Spline size={13} color={colors.accent} /><Text style={s.muted}>Recorrido</Text></View>
+                <View style={s.legendItem}><Circle size={13} color={colors.accent} /><Text style={s.muted}>Inicio</Text></View>
+                <View style={s.legendItem}><CircleDot size={13} color={colors.accent} /><Text style={s.muted}>Actual</Text></View>
+              </>
+            ) : null}
           </View> : null}
         </View>
         {tab === 'map' ? (
-          <View style={[s.mapBox, { height: Math.round(winH * 0.42) }]}>
-            <FleetMap vehicles={vehicles} alerts={alerts} selectedId={selectedId} nowMs={nowMs} onSelect={select} />
+          <View onLayout={(e) => { mapY.current = e.nativeEvent.layout.y; }} style={[s.mapBox, { height: Math.max(260, Math.round(winH * 0.4)) }]}>
+            <FleetMap vehicles={vehicles} alerts={alerts} selectedId={selectedId} nowMs={nowMs} onSelect={select} track={track} trackOutdated={trackSavedAt !== null} />
+            {trackSavedAt !== null && track.start ? (
+              <View style={s.mapNote} accessibilityRole="text">
+                <Text style={s.mapNoteText}>Recorrido de la copia guardada ({formatFriendly(trackSavedAt, nowMs)}): puede no estar actualizado.</Text>
+              </View>
+            ) : null}
             {selected ? (
               <Pressable onPress={() => select(null)} style={s.mapBack} accessibilityRole="button" accessibilityLabel="Ver toda la flota">
                 <ArrowLeft size={14} color={colors.text} /><Text style={s.logout}>Toda la flota</Text>
@@ -222,7 +252,7 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
         {selected ? (
           <View onLayout={(e) => { detailY.current = e.nativeEvent.layout.y; }} style={{ gap: 8 }}>
             <Pressable onPress={() => select(null)} hitSlop={8} style={s.closeBtn}><ArrowLeft size={14} color={colors.text} /><Text style={s.logout}>Volver a todos los vehículos</Text></Pressable>
-            <VehicleDetail session={session} vehicle={selected} alerts={alerts} nowMs={nowMs} refreshToken={fleet.syncedAt ?? 0} />
+            <VehicleDetail vehicle={selected} alerts={alerts} nowMs={nowMs} history={history} />
           </View>
         ) : (
           <Text style={s.hint}>{vehicles.length ? 'Selecciona un vehículo en el mapa o en la flota.' : 'Sin datos todavía.'}</Text>
@@ -285,6 +315,8 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
   tabOn: { backgroundColor: colors.accent },
   tabText: { color: colors.text, fontWeight: '700' },
   mapBack: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: radius.pill, paddingVertical: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border },
+  mapNote: { position: 'absolute', left: 10, right: 10, bottom: 10, backgroundColor: colors.card, borderRadius: 10, borderWidth: 1, borderLeftWidth: 4, borderColor: colors.stale, paddingVertical: 6, paddingHorizontal: 10 },
+  mapNoteText: { color: colors.text, fontSize: 12 },
   mapBox: { height: 300, borderRadius: radius.card, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: 'transparent' },
   rowOn: { borderColor: colors.accent },

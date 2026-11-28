@@ -4,30 +4,38 @@ import { createApi } from '@simon/api-client';
 import { API_URL, HISTORY_LIMIT, SYNC_INTERVAL_MS } from '../lib/config';
 import { historyKey, readCache, writeCache } from '../lib/cache';
 
-export interface HistoryState { points: Telemetry[]; savedAt: number | null; fromCache: boolean }
+export interface HistoryState {
+  /** Vehicle the points belong to; null until something is loaded. */
+  vehicleId: string | null;
+  points: Telemetry[]; savedAt: number | null; fromCache: boolean;
+}
 
-/** Latest readings of one vehicle; falls back to the cached copy when the API is unreachable. */
-export function useHistory(session: Session, vehicleId: string, refreshToken: number): HistoryState {
-  const [state, setState] = useState<HistoryState>({ points: [], savedAt: null, fromCache: false });
+const EMPTY: HistoryState = { vehicleId: null, points: [], savedAt: null, fromCache: false };
+
+/** Latest readings of one vehicle (none when `vehicleId` is null); falls back to the cached copy when the API is unreachable. */
+export function useHistory(session: Session, vehicleId: string | null, refreshToken: number): HistoryState {
+  const [state, setState] = useState<HistoryState>(EMPTY);
 
   useEffect(() => {
+    setState(EMPTY);
+    if (!vehicleId) return;
     let alive = true;
     const key = historyKey(session.userId, session.role, vehicleId);
-    setState({ points: [], savedAt: null, fromCache: false });
     void readCache<Telemetry[]>(key).then((c) => {
-      if (alive && c) setState((s) => (s.points.length ? s : { points: c.data, savedAt: c.savedAt, fromCache: true }));
+      if (alive && c) setState((s) => (s.points.length ? s : { vehicleId, points: c.data, savedAt: c.savedAt, fromCache: true }));
     });
     return () => { alive = false; };
   }, [session.userId, session.role, vehicleId]);
 
   useEffect(() => {
+    if (!vehicleId) return;
     let alive = true;
     const key = historyKey(session.userId, session.role, vehicleId);
     createApi(API_URL, session.token)
       .history(vehicleId, { limit: HISTORY_LIMIT })
       .then((points) => {
         if (!alive) return;
-        setState({ points, savedAt: Date.now(), fromCache: false });
+        setState({ vehicleId, points, savedAt: Date.now(), fromCache: false });
         void writeCache(key, points);
       })
       .catch(() => alive && setState((s) => ({ ...s, fromCache: s.points.length > 0 })));
