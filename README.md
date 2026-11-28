@@ -1,11 +1,20 @@
 # Simon Fleet IoT
 
+Sistema de monitoreo IoT para flotas vehiculares: ingesta de telemetría (GPS, combustible, temperatura y velocidad), predicción de autonomía de combustible con alerta cuando quedan menos de 60 minutos, actualización en tiempo real por WebSocket y dashboard web con mapa, históricos y soporte offline.
+
+## Características
+
+- **API .NET 10** con capas Domain ← Application ← Infrastructure/API, PostgreSQL (EF Core con migraciones) y SignalR.
+- **Autenticación JWT manual** (HS256 con primitivas criptográficas de .NET, sin librerías JWT), roles `Admin` y `Operator` y límite de intentos en el login.
+- **Privacidad**: los operadores ven el ID de dispositivo enmascarado (`DEV-****-XC54`) y no reciben alertas por REST, WebSocket ni caché.
+- **Alertas predictivas** solo para administradores, con ventana de lecturas, histéresis y recuperación por recarga.
+- **Dashboard web** (Next.js, MapLibre, Recharts) con caché local y aviso de datos desactualizados.
+- **Simulador** de telemetría con escenarios reproducibles (`low-fuel`, `normal`, `duplicate`, `refuel`, `disconnected`).
 
 ## Inicio rápido
 
 ```bash
 cp .env.example .env
-# Cambia las credenciales locales si no estás en un entorno aislado.
 docker compose up --build -d postgres api web
 docker compose --profile demo up --build simulator
 ```
@@ -14,24 +23,37 @@ docker compose --profile demo up --build simulator
 - API: http://localhost:8080/health
 - Admin: `admin@demo.local` / valor de `DEMO_ADMIN_PASSWORD`.
 - Operador: `operator@demo.local` / valor de `DEMO_OPERATOR_PASSWORD`.
-- Los valores de `.env.example` son públicos y exclusivos de demostración local. No exponer la instalación a Internet.
 
-## Repositorio
+Los valores de `.env.example` son públicos y exclusivos de demostración local. No exponer la instalación a Internet. La guía completa está en [SETUP.md](SETUP.md).
 
-```text
-apps/api/       .NET 10, Domain / Application / Infrastructure / Api
-apps/web/       Next.js, mapa, históricos y caché
-apps/mobile/    Expo, listado, alertas y caché SQLite
-apps/simulator/ Generador C# de telemetría
-packages/       Contratos, cliente REST y cliente SignalR
-infra/docker/   Imágenes de contenedor
-scripts/        Smoke test de API
-docs/          Plan, ADR, aceptación y video
+## Pruebas
+
+```bash
+dotnet test apps/api/Simon.Fleet.sln     # unitarias, SignalR, rate limit y PostgreSQL real (requiere Docker)
+pnpm typecheck && pnpm build             # web, mobile y paquetes compartidos
+python3 scripts/smoke.py                 # smoke contra la pila Docker
 ```
 
-## Lee primero
+La estrategia, los filtros y el estado de cada nivel de pruebas están en [docs/TESTING.md](docs/TESTING.md). El CI (GitHub Actions) ejecuta las pruebas .NET, el typecheck y el build web en cada push y pull request.
 
-- [DESIGN.md](DESIGN.md): arquitectura y decisiones.
+## Estructura
+
+```text
+apps/api/        .NET 10: Domain / Application / Infrastructure / Api y pruebas
+apps/web/        Next.js: mapa, históricos y caché offline
+apps/mobile/     Expo (React Native)
+apps/simulator/  Generador C# de telemetría
+packages/        Contratos, cliente REST y cliente SignalR
+infra/docker/    Imágenes de contenedor
+scripts/         Smoke test de la API
+docs/            Requisitos, ADR, pruebas, aceptación y guion del video
+```
+
+## Documentación
+
+- [DESIGN.md](DESIGN.md): arquitectura, decisiones y trade-offs.
 - [SETUP.md](SETUP.md): entorno y comandos.
-- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md): evidencias verificables.
-
+- [docs/adr/](docs/adr): decisiones de arquitectura.
+- [docs/TESTING.md](docs/TESTING.md): estrategia y ejecución de pruebas.
+- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md): criterios de aceptación y evidencias.
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): resumen de requisitos.
