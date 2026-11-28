@@ -6,6 +6,7 @@
     "dev": "pnpm --filter @simon/web dev",
     "build": "pnpm --filter @simon/web build",
     "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
     "mobile": "pnpm --filter @simon/mobile start"
   },
   "engines": {
