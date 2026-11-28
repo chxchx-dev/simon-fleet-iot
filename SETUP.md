@@ -18,6 +18,8 @@ Cuando `/health` responda 200, abre http://localhost:3000. Inicia el simulador e
 docker compose --profile demo up --build simulator
 ```
 
+El login admite 5 intentos por minuto y por IP (429 después; configurable con `RateLimit__LoginPerMinute`): ejecuta `scripts/smoke.py` como máximo una vez por minuto.
+
 Admin `admin@demo.local`, operador `operator@demo.local`, contraseñas de `.env`. El seed solo se ejecuta si Development y Demo:Enabled=true; cambiar passwords después de crear DB no actualiza usuarios existentes. El escenario `low-fuel` genera consumo artificial en segundos para la demostración.
 
 ## Desarrollo local

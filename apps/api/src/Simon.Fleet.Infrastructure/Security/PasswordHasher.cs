@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 namespace Simon.Fleet.Infrastructure;
 public static class PasswordHasher {
+    /// <summary>Valid hash of a random secret: verifying against it costs the same as a real user, to avoid user enumeration by timing.</summary>
+    public static readonly string DummyHash = Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)));
     public static string Hash(string password) {
         var salt = RandomNumberGenerator.GetBytes(16);
         var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA256, 32);
