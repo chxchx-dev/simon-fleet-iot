@@ -24,8 +24,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddSignalR();
 builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins(config["Cors:Origin"] ?? "http://localhost:3000").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddProblemDetails();
+builder.Services.AddLoginRateLimiting(config);
 var app=builder.Build();
-app.UseExceptionHandler(); app.UseCors(); app.UseAuthentication(); app.UseAuthorization();
+app.UseExceptionHandler(); app.UseCors(); app.UseRateLimiter(); app.UseAuthentication(); app.UseAuthorization();
 // Migrations + demo seed only in Development with Demo:Enabled. A DB created by the old EnsureCreated bootstrap must be recreated (see SETUP.md).
 if(app.Environment.IsDevelopment() && config.GetValue<bool>("Demo:Enabled")) {
     using var scope=app.Services.CreateScope();
@@ -38,9 +39,11 @@ var api=app.MapGroup("/api/v1");
 api.MapPost("/auth/login",async (LoginRequest request,IFleetStore store,ManualJwt jwt,CancellationToken ct)=>{
     if(string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password) || request.Email.Length>254 || request.Password.Length>256) return Results.BadRequest();
     var user=await store.FindUser(request.Email.Trim(),ct);
-    if(user is null || !PasswordHasher.Verify(request.Password,user.PasswordHash)) return Results.Unauthorized();
+    // Always run one PBKDF2 verification (dummy hash when the user does not exist) so timing does not reveal valid emails.
+    var passwordOk=PasswordHasher.Verify(request.Password,user?.PasswordHash ?? PasswordHasher.DummyHash);
+    if(user is null || !passwordOk) return Results.Unauthorized();
     return Results.Ok(new Session(jwt.Issue(user),user.Id.ToString(),user.Role));
-});
+}).RequireRateLimiting(RateLimiting.LoginPolicy);
 api.MapGet("/auth/me",(ClaimsPrincipal user)=>Results.Ok(new {userId=user.FindFirstValue(ClaimTypes.NameIdentifier),role=user.FindFirstValue(ClaimTypes.Role)})).RequireAuthorization();
 api.MapGet("/fleet/snapshot",async (ClaimsPrincipal user,IFleetStore store,CancellationToken ct)=>Results.Ok(await store.Snapshot(user.IsInRole("Admin"),ct))).RequireAuthorization();
 api.MapGet("/vehicles/{id:guid}/telemetry",async (Guid id,IFleetStore store,CancellationToken ct)=>Results.Ok(await store.History(id,ct))).RequireAuthorization();

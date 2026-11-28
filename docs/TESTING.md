@@ -6,8 +6,9 @@ Este documento distingue lo que existe hoy de lo pendiente. No se listan pruebas
 
 | Nivel | Alcance | Herramienta | Estado (2026-11-28) |
 |---|---|---|---|
-| Unitarias dominio/seguridad | Predicción de combustible, umbral de alerta, enmascarado de ID, JWT manual (válido/expirado/manipulado), hash de contraseña | xUnit (`apps/api/tests/Simon.Fleet.UnitTests`) | Existe: 11 pruebas pasan |
-| Unitarias JWT negativas ampliadas | Algoritmo `alg`, `none`, firma, claims, `nbf` | xUnit | Pendiente |
+| Unitarias dominio/seguridad | Predicción de combustible, umbral de alerta, enmascarado de ID, JWT manual (válido/expirado/manipulado), hash de contraseña | xUnit (`apps/api/tests/Simon.Fleet.UnitTests`) | Existe: `Domain/`, `Security/`, `Application/` (ver abajo) |
+| Unitarias JWT negativas ampliadas | `alg` none/HS512/RS256, `typ`, header con campos extra, firma/payload alterados, iss/aud, exp/nbf/iat, vida >1 h, rol, sub, segmentos, base64url no canónico, >4096, secreto distinto, claims duplicados | xUnit (`Security/ManualJwtTests`) | Existe: 89 pruebas unitarias pasan |
+| Rate limit login | 429 tras superar el límite por IP, otros endpoints no afectados | xUnit + `WebApplicationFactory` sin DB (`apps/api/tests/Simon.Fleet.IntegrationTests`) | Existe: 2 pruebas pasan |
 | Integración API + PostgreSQL real | Login, roles 401/403, ingesta, idempotencia, datos tardíos, alertas, SignalR sin datos privados | xUnit + `WebApplicationFactory` + PostgreSQL real (Testcontainers o servicio de Compose) | Pendiente |
 | Smoke | Salud, auth, roles, enmascarado, ingesta, duplicado y alerta contra la pila Docker | `scripts/smoke.py` | Existe: ejecutado con éxito (ver `docs/TESTING.md`) |
 | E2E web | Login, vista admin vs operador (enmascarado), recarga offline con datos fechados, reconexión, limpieza de caché al logout | Playwright | Pendiente |

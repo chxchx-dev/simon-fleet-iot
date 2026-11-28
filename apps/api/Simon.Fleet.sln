@@ -13,6 +13,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Simon.Fleet.UnitTests", "te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Simon.Fleet.Simulator", "..\simulator\Simon.Fleet.Simulator.csproj", "{0632F1AF-3D16-42A4-8262-DF1224B37A29}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Simon.Fleet.IntegrationTests", "tests\Simon.Fleet.IntegrationTests\Simon.Fleet.IntegrationTests.csproj", "{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -95,8 +101,23 @@ Global
 		{0632F1AF-3D16-42A4-8262-DF1224B37A29}.Release|x64.Build.0 = Release|Any CPU
 		{0632F1AF-3D16-42A4-8262-DF1224B37A29}.Release|x86.ActiveCfg = Release|Any CPU
 		{0632F1AF-3D16-42A4-8262-DF1224B37A29}.Release|x86.Build.0 = Release|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Debug|x64.Build.0 = Debug|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Debug|x86.Build.0 = Debug|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Release|x64.ActiveCfg = Release|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Release|x64.Build.0 = Release|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Release|x86.ActiveCfg = Release|Any CPU
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{4009C3BD-AEE0-4DEC-B43E-CD9DD1BF8ED3} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
