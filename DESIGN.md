@@ -15,7 +15,7 @@ flowchart LR
  I --> P[(PostgreSQL)]
  A -->|REST + SignalR WS| W[Next.js]
  A -->|REST + SignalR WS| M[Expo React Native]
- W --> C[(localStorage / SW)]
+ W --> C[(localStorage + SW)]
  M --> Q[(SQLite / SecureStore)]
 ```
 
@@ -43,7 +43,15 @@ Admin ve ID completo y alertas; Operator recibe ID enmascarado y lista de alerta
 
 ## Offline
 
-Web: localStorage por usuario/rol para snapshot e histórico. Service Worker inicial guarda HTML estático y assets Next visitados; no intercepta API, no promete mapa offline completo. Mobile SQLite KV para snapshot y SecureStore para sesión. Ambos hacen sync REST en arranque, reconexión WS y polling cada 5 s; la API es fuente de verdad. Estado visible y fecha del servidor. Caché no constituye autorización permanente: pendiente política de expiración offline, concurrencia de logout/escrituras y prueba de fuga al cambiar usuario. No hay cola de mutaciones porque el dashboard inicial es de lectura. No se ha demostrado recarga offline de todos los chunks dinámicos; debe comprobarse y corregirse.
+**Web.** El snapshot y el histórico por vehículo se guardan en `localStorage` con clave por usuario y rol (prefijo `simon:`), con fecha de guardado y caducidad de 24 h (`NEXT_PUBLIC_CACHE_MAX_AGE_HOURS`); al superarla el dato se descarta. La caché guarda respuestas ya autorizadas (el operador solo almacena IDs enmascarados y ninguna alerta) y se borra al cerrar sesión y al cambiar de identidad. El token vive en `sessionStorage`, nunca en `localStorage`. Si la cuota se llena se expulsan las entradas más antiguas. La UI distingue "En vivo", "Sin conexión · datos guardados" y vehículos obsoletos (sin lectura en 60 s) y muestra "Última sincronización" en UTC; al recargar sin red muestra "Mostrando datos guardados.".
+
+El service worker (`simon-shell-v2`) precachea el HTML y los assets de Next. Como los chunks dinámicos (p. ej. el mapa) no aparecen en el HTML, la página informa al worker de los assets ya cargados (`cache-assets`) para que una recarga sin red los encuentre. El worker no intercepta la API: los datos salen de la caché de la aplicación.
+
+**localStorage frente a IndexedDB.** Se eligió `localStorage` porque el volumen es pequeño (8 vehículos, históricos de hasta 500 lecturas por vehículo consultado), la lectura síncrona simplifica el arranque offline y la caducidad/limpieza por prefijo es trivial. Coste: cuota de ~5 MB, API síncrona que bloquea el hilo con datos grandes y legible por cualquier XSS. Si la flota o los históricos crecieran, el paso natural es IndexedDB tras la misma interfaz (`offlineCache.ts`).
+
+**Límites conocidos.** El mapa base necesita red: sin conexión se ven los marcadores sobre fondo vacío y la UI lo avisa. La caducidad usa el reloj del equipo (cubre un reloj atrasado, no uno adelantado). No hay cola de mutaciones (el dashboard es de lectura) ni outbox. La caché no es autorización permanente: cualquier dato servido offline ya fue autorizado para ese usuario y caduca.
+
+**Mobile (en construcción).** SQLite para snapshot e históricos y SecureStore para la sesión; mismo modelo de sincronización por REST en arranque, reconexión y polling. La API es la fuente de verdad en ambas plataformas.
 
 ## Tiempo real y push
 

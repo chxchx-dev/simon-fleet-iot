@@ -8,7 +8,7 @@ Sistema de monitoreo IoT para flotas vehiculares: ingesta de telemetría (GPS, c
 - **Autenticación JWT manual** (HS256 con primitivas criptográficas de .NET, sin librerías JWT), roles `Admin` y `Operator` y límite de intentos en el login.
 - **Privacidad**: los operadores ven el ID de dispositivo enmascarado (`DEV-****-XC54`) y no reciben alertas por REST, WebSocket ni caché.
 - **Alertas predictivas** solo para administradores, con ventana de lecturas, histéresis y recuperación por recarga.
-- **Dashboard web** (Next.js, MapLibre, Recharts) con caché local y aviso de datos desactualizados.
+- **Dashboard web** (Next.js, MapLibre, Recharts) con caché local con caducidad, recarga sin red mediante service worker y aviso de datos desactualizados.
 - **Simulador** de telemetría con escenarios reproducibles (`low-fuel`, `normal`, `duplicate`, `refuel`, `disconnected`).
 
 ## Inicio rápido
@@ -32,9 +32,11 @@ Los valores de `.env.example` son públicos y exclusivos de demostración local.
 dotnet test apps/api/Simon.Fleet.sln     # unitarias, SignalR, rate limit y PostgreSQL real (requiere Docker)
 pnpm typecheck && pnpm build             # web, mobile y paquetes compartidos
 python3 scripts/smoke.py                 # smoke contra la pila Docker
+pnpm test                                # unitarias web (vitest)
+pnpm --filter @simon/web test:e2e        # E2E Playwright (pila Docker arriba, ver docs/TESTING.md)
 ```
 
-La estrategia, los filtros y el estado de cada nivel de pruebas están en [docs/TESTING.md](docs/TESTING.md). El CI (GitHub Actions) ejecuta las pruebas .NET, el typecheck y el build web en cada push y pull request.
+La estrategia, los filtros y el estado de cada nivel de pruebas están en [docs/TESTING.md](docs/TESTING.md). El CI (GitHub Actions) ejecuta las pruebas .NET, el typecheck, el build web y los E2E de Playwright en cada push y pull request.
 
 ## Estructura
 
