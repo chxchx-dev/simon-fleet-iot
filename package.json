@@ -1,0 +1,11 @@
+{
+  "name": "simon-fleet-iot",
+  "private": true,
+  "packageManager": "pnpm@10.11.0",
+  "scripts": {
+    "dev": "pnpm --filter @simon/web dev",
+    "build": "pnpm --filter @simon/web build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "mobile": "pnpm --filter @simon/mobile start"
+  }
+}

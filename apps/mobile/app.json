@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Simon Fleet",
+    "slug": "simon-fleet",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.demo.simonfleet"
+    },
+    "ios": {
+      "bundleIdentifier": "com.demo.simonfleet"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-sqlite"
+    ]
+  }
+}

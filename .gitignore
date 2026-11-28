@@ -1,0 +1,36 @@
+# Secrets / local env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+
+# Node / Next / Expo
+node_modules/
+.next/
+out/
+.expo/
+dist/
+*.tsbuildinfo
+apps/mobile/android/
+apps/mobile/ios/
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+
+# IDE / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+
+

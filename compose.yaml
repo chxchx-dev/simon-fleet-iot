@@ -1,0 +1,49 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-simon_fleet}
+      POSTGRES_USER: ${POSTGRES_USER:-simon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Fleet: Host=postgres;Database=${POSTGRES_DB:-simon_fleet};Username=${POSTGRES_USER:-simon};Password=${POSTGRES_PASSWORD}
+      Security__JwtSecret: ${JWT_SECRET:?set JWT_SECRET}
+      Security__DeviceKey: ${DEVICE_API_KEY:?set DEVICE_API_KEY}
+      Demo__Enabled: "true"
+      Demo__AdminPassword: ${DEMO_ADMIN_PASSWORD:?set demo password}
+      Demo__OperatorPassword: ${DEMO_OPERATOR_PASSWORD:?set demo password}
+      Cors__Origin: http://localhost:3000
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["8080:8080"]
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    ports: ["3000:3000"]
+    depends_on: [api]
+  simulator:
+    profiles: [demo]
+    build:
+      context: .
+      dockerfile: infra/docker/simulator.Dockerfile
+    environment:
+      API_URL: http://api:8080
+      DEVICE_API_KEY: ${DEVICE_API_KEY}
+      SCENARIO: ${SCENARIO:-low-fuel}
+    depends_on: [api]
+volumes:
+  pgdata:
