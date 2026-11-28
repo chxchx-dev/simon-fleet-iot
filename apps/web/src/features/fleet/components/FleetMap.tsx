@@ -1,9 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
-import { MAP_STYLE_URL } from '../../../lib/config';
+import { MAP_STYLE_URLS } from '../../../lib/config';
+import { useTheme } from '../../../lib/theme';
 import { STATUS_LABEL, type VehicleView } from '../fleetView';
 
+const SELECTED_ZOOM = 15;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DEFAULT_CENTER: [number, number] = [-74.8, 10.98];
 
 interface Props {
@@ -24,10 +27,13 @@ export default function FleetMap({ vehicles, selectedId, onSelect }: Props) {
   const select = useRef(onSelect);
   select.current = onSelect;
   const [mapError, setMapError] = useState(false);
+  const theme = useTheme();
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   useEffect(() => {
     if (!container.current) return;
-    const m = new maplibregl.Map({ container: container.current, style: MAP_STYLE_URL, center: DEFAULT_CENTER, zoom: 11, attributionControl: { compact: true } });
+    const m = new maplibregl.Map({ container: container.current, style: MAP_STYLE_URLS[themeRef.current], center: DEFAULT_CENTER, zoom: 11, attributionControl: { compact: true } });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     // Style/tiles unreachable before the first render (e.g. offline): explain instead of a blank box.
     m.on('error', () => { if (!m.isStyleLoaded()) setMapError(true); });
@@ -42,6 +48,14 @@ export default function FleetMap({ vehicles, selectedId, onSelect }: Props) {
       fitted.current = false;
     };
   }, []);
+
+  // Swap the base style on theme change; DOM markers are unaffected.
+  const appliedTheme = useRef(theme);
+  useEffect(() => {
+    if (appliedTheme.current === theme) return;
+    appliedTheme.current = theme;
+    map.current?.setStyle(MAP_STYLE_URLS[theme]);
+  }, [theme]);
 
   // Incremental marker updates keyed by vehicle id (no full re-creation per sync).
   useEffect(() => {
@@ -79,13 +93,21 @@ export default function FleetMap({ vehicles, selectedId, onSelect }: Props) {
     }
   }, [vehicles, selectedId]);
 
-  // Keep the selected vehicle in view when it is chosen from the list.
+  // Selecting a vehicle zooms in on it; clearing the selection returns to the whole fleet.
+  const hadSelection = useRef(false);
   useEffect(() => {
     const m = map.current;
+    if (!m) return;
     const v = vehicles.find(x => x.id === selectedId);
-    if (!m || !v?.latest) return;
-    const point: [number, number] = [v.latest.longitude, v.latest.latitude];
-    if (!m.getBounds().contains(point)) m.easeTo({ center: point, duration: 400 });
+    if (v?.latest) {
+      hadSelection.current = true;
+      m.flyTo({ center: [v.latest.longitude, v.latest.latitude], zoom: Math.max(m.getZoom(), SELECTED_ZOOM), duration: reducedMotion() ? 0 : 700 });
+    } else if (hadSelection.current && !selectedId) {
+      hadSelection.current = false;
+      const bounds = new maplibregl.LngLatBounds();
+      for (const x of vehicles) if (x.latest) bounds.extend([x.latest.longitude, x.latest.latitude]);
+      if (!bounds.isEmpty()) m.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: reducedMotion() ? 0 : 700 });
+    }
     // Only when the selection changes, not on every position update.
   }, [selectedId]);
 

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@simon/api-client';
 import type { Session, Snapshot } from '@simon/contracts';
 import { createFleetConnection } from '@simon/realtime';
@@ -14,6 +14,10 @@ export interface FleetSync {
   source: 'network' | 'cache' | null;
   clockOffsetMs: number;
   status: ConnectionStatus;
+  /** True while a manual or automatic refresh request is in flight. */
+  syncing: boolean;
+  /** Manual refresh: re-fetches over REST (re-authorized) and retries the realtime link. */
+  refresh(): Promise<boolean>;
 }
 
 /**
@@ -28,6 +32,8 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
   const [hub, setHub] = useState<HubState>('connecting');
   const [lastSyncOk, setLastSyncOk] = useState<boolean | null>(null);
   const [browserOnline, setBrowserOnline] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const manual = useRef<() => Promise<boolean>>(async () => false);
   const unauthorized = useRef(onUnauthorized);
   unauthorized.current = onUnauthorized;
 
@@ -35,6 +41,7 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
     let alive = true;
     let running = false;
     let pending = false;
+    let lastOk = false;
 
     const cached = data.cachedSnapshot();
     setSnapshot(cached);
@@ -47,8 +54,11 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
       // Coalesce bursts of invalidations into at most one follow-up request.
       if (running) { pending = true; return; }
       running = true;
+      setSyncing(true);
       try {
+        lastOk = false;
         const next = await data.snapshot();
+        lastOk = true;
         if (!alive) return;
         setSnapshot(next);
         setSource('network');
@@ -60,6 +70,7 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
         setLastSyncOk(false);
       } finally {
         running = false;
+        if (alive) setSyncing(false);
         if (pending && alive) { pending = false; void sync(); }
       }
     }
@@ -75,6 +86,12 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
         () => { if (alive) setHub('disconnected'); },
       );
     }
+
+    manual.current = async () => {
+      connect();
+      await sync();
+      return alive && lastOk;
+    };
 
     const onOnline = () => { setBrowserOnline(true); void sync(); connect(); };
     const onOffline = () => setBrowserOnline(false);
@@ -94,5 +111,6 @@ export function useFleetSync(session: Session, data: FleetData, onUnauthorized: 
     };
   }, [session.token, data]);
 
-  return { snapshot, source, clockOffsetMs: offset, status: connectionStatus({ browserOnline, hub, lastSyncOk }) };
+  const refresh = useCallback(() => manual.current(), []);
+  return { snapshot, source, clockOffsetMs: offset, syncing, refresh, status: connectionStatus({ browserOnline, hub, lastSyncOk }) };
 }
