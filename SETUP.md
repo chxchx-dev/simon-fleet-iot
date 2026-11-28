@@ -2,7 +2,7 @@
 
 ## Requisitos
 
-Docker Engine + Compose v2; Git; Node 22 + Corepack/pnpm 10; .NET SDK 10; Python 3 para smoke. Para Android: Android Studio/SDK/JDK compatible con Expo SDK 54, emulador o dispositivo. No instalar todo si solo se desea ejecutar web con Docker.
+Docker Engine + Compose v2; Git; Node >=22 (`.nvmrc`) + Corepack/pnpm 10; .NET SDK 10.0.x (`global.json`; sin sudo: `dotnet-install.sh --channel 10.0` en `$HOME/.dotnet` y exportar `DOTNET_ROOT` y `PATH`); Python 3 para smoke. Para Android: Android Studio/SDK/JDK compatible con Expo SDK 54, emulador o dispositivo. No instalar todo si solo se desea ejecutar web con Docker.
 
 ```bash
 cp .env.example .env
@@ -24,14 +24,14 @@ Admin `admin@demo.local`, operador `operator@demo.local`, contraseñas de `.env`
 
 ```bash
 corepack enable
-pnpm install --no-frozen-lockfile
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm build
 dotnet restore apps/api/Simon.Fleet.sln
 dotnet test apps/api/Simon.Fleet.sln
 ```
 
-Si falla Corepack, instala la versión de pnpm especificada en package.json mediante npm. Una vez validado, commitea el lockfile y usa `--frozen-lockfile`. Para frontend local usa `pnpm --filter @simon/web dev` y mantén API/DB en contenedores (`docker compose up -d postgres api`). No levantes simultáneamente web Docker y web local en 3000.
+Si falla Corepack, instala la versión de pnpm especificada en package.json mediante npm. El lockfile está commiteado; actualízalo con `pnpm install` solo al cambiar dependencias. Para frontend local usa `pnpm --filter @simon/web dev` y mantén API/DB en contenedores (`docker compose up -d postgres api`). No levantes simultáneamente web Docker y web local en 3000.
 
 Para API local, detén el contenedor API, inicia postgres y exporta las variables:
 
@@ -68,6 +68,8 @@ Emulador Android: API `http://10.0.2.2:8080`. Dispositivo físico: IP LAN del eq
 ## Detener / reiniciar
 
 `docker compose --profile demo down` conserva los datos. `docker compose --profile demo down -v` **borra la base de datos local**; usar únicamente para reiniciar una demo descartable. Revisar puertos 3000, 8080 y 5432 si hay conflicto.
+
+## Validación
 
 
 ## Migraciones

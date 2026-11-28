@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+**/node_modules
+**/.next
+**/bin
+**/obj
+**/TestResults
+.ai
+docs
+*.pdf
