@@ -15,7 +15,10 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore apps/api/Simon.Fleet.sln
       - run: dotnet build apps/api/Simon.Fleet.sln --no-restore -c Release
-      - run: dotnet test apps/api/Simon.Fleet.sln --no-build -c Release --logger "trx;LogFileName=results.trx" --results-directory TestResults
+      - name: Unit and in-process tests (no Docker)
+        run: dotnet test apps/api/Simon.Fleet.sln --no-build -c Release --filter "Category!=Integration" --logger "trx;LogFileName=results.trx" --results-directory TestResults
+      - name: Integration tests (PostgreSQL 17 via Testcontainers; the runner provides Docker)
+        run: dotnet test apps/api/Simon.Fleet.sln --no-build -c Release --filter "Category=Integration" --logger "trx;LogFileName=integration.trx" --results-directory TestResults
       - uses: actions/upload-artifact@v4
         if: always()
         with:

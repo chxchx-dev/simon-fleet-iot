@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Simon.Fleet.Application;
@@ -32,7 +33,9 @@ builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins(config["Cors:Ori
 builder.Services.AddProblemDetails();
 builder.Services.AddLoginRateLimiting(config);
 var app=builder.Build();
-app.UseExceptionHandler(); app.UseCors(); app.UseRateLimiter(); app.UseAuthentication(); app.UseAuthorization();
+// Malformed requests (unparseable query values, invalid JSON) are client errors: keep their 4xx instead of the generic 500.
+app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError });
+app.UseCors(); app.UseRateLimiter(); app.UseAuthentication(); app.UseAuthorization();
 // Migrations + demo seed only in Development with Demo:Enabled. A DB created by the old EnsureCreated bootstrap must be recreated (see SETUP.md).
 if(app.Environment.IsDevelopment() && config.GetValue<bool>("Demo:Enabled")) {
     using var scope=app.Services.CreateScope();
