@@ -6,5 +6,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
     <ProjectReference Include="../../src/Simon.Fleet.Domain/Simon.Fleet.Domain.csproj" />
     <ProjectReference Include="../../src/Simon.Fleet.Infrastructure/Simon.Fleet.Infrastructure.csproj" />
+    <ProjectReference Include="../../../simulator/Simon.Fleet.Simulator.csproj" />
   </ItemGroup>
 </Project>

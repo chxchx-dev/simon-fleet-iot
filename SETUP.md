@@ -20,7 +20,7 @@ docker compose --profile demo up --build simulator
 
 El login admite 5 intentos por minuto y por IP (429 después; configurable con `RateLimit__LoginPerMinute`): ejecuta `scripts/smoke.py` como máximo una vez por minuto.
 
-Admin `admin@demo.local`, operador `operator@demo.local`, contraseñas de `.env`. El seed solo se ejecuta si Development y Demo:Enabled=true; cambiar passwords después de crear DB no actualiza usuarios existentes. El escenario `low-fuel` genera consumo artificial en segundos para la demostración.
+Admin `admin@demo.local`, operador `operator@demo.local`, contraseñas de `.env`. El seed solo se ejecuta si Development y Demo:Enabled=true; cambiar passwords después de crear DB no actualiza usuarios existentes. El escenario `low-fuel` hace que el vehículo 1 circule con poco combustible, así que su autonomía queda por debajo de 60 minutos desde la primera lectura.
 
 ## Desarrollo local
 
@@ -50,9 +50,24 @@ dotnet run --project apps/api/src/Simon.Fleet.Api
 
 ```bash
 SCENARIO=duplicate docker compose --profile demo up --build simulator
-# Escenarios: low-fuel, normal, duplicate, refuel, disconnected
+# Escenarios: normal, low-fuel, refuel, duplicate, disconnected, out-of-order, recovery, invalid
 python3 scripts/smoke.py
 ```
+
+El simulador mueve la flota por una red de avenidas de Bogotá con geometría real de calles (precalculada una vez desde datos de OpenStreetMap, sin servicio de rutas en ejecución): cada vehículo elige un destino, viaja por el camino más corto, espera unos ticks y encadena el siguiente viaje. Cada lectura queda en PostgreSQL, así que `GET /api/v1/vehicles/{id}/telemetry?from=&to=&limit=` devuelve el trazado (lat/lon en orden cronológico, hasta 500 puntos) para dibujar la ruta de un vehículo. Velocidad, consumo (litros) y temperatura (°C) coherentes entre sí, y la misma `SEED` repite el mismo recorrido. Cada mensaje se compara con la respuesta esperada de la API; si alguna difiere imprime `INESPERADO` y termina con código 1.
+
+| Escenario | Qué hace el vehículo 1 | Respuesta esperada |
+|---|---|---|
+| `normal` | Circula sin incidencias | `accepted`, sin alertas |
+| `low-fuel` | Circula sin parar con 6 L | `accepted` + alerta creada y actualizada |
+| `refuel` | Igual que `low-fuel` y recarga a 55 L en el tick 8 | La alerta se resuelve |
+| `duplicate` | Reenvía cada lectura con el mismo `eventId` | 2.º envío `duplicate` |
+| `disconnected` | Deja de reportar tras el tick 2 | El dashboard lo marca como dato obsoleto |
+| `out-of-order` | Cada 4 ticks envía una lectura de hace 20 min | `late`: se guarda en el histórico y no mueve el estado |
+| `recovery` | Pierde conexión (ticks 4–9), guarda las lecturas y las reenvía en orden | Todas `accepted` |
+| `invalid` | Cada 3 ticks envía una lectura inválida | `400` |
+
+Variables opcionales: `VEHICLES` (por defecto 8, los de la semilla demo), `INTERVAL_SECONDS` (3), `SEED` (42), `MAX_TICKS` (0 = sin fin) y `MOTION_SCALE` (8; mayor a 1 solo acelera el desplazamiento en el mapa, no la velocidad ni el consumo reportados). Sin Docker: `SCENARIO=recovery MAX_TICKS=20 DEVICE_API_KEY=... dotnet run --project apps/simulator`.
 
 El smoke inserta telemetría demo y modifica la base de datos; no correr contra producción. Detén el simulador antes del smoke para evitar carreras en las lecturas. Utiliza base de datos limpia si quieres verificar predicción y alerta de forma determinista.
 

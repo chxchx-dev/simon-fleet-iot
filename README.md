@@ -9,7 +9,9 @@ Sistema de monitoreo IoT para flotas vehiculares: ingesta de telemetría (GPS, c
 - **Privacidad**: los operadores ven el ID de dispositivo enmascarado (`DEV-****-XC54`) y no reciben alertas por REST, WebSocket ni caché.
 - **Alertas predictivas** solo para administradores, con ventana de lecturas, histéresis y recuperación por recarga.
 - **Dashboard web** (Next.js, MapLibre, Recharts) con caché local con caducidad, recarga sin red mediante service worker y aviso de datos desactualizados.
-- **Simulador** de telemetría con escenarios reproducibles (`low-fuel`, `normal`, `duplicate`, `refuel`, `disconnected`).
+- **Sincronización ligera**: un aviso en tiempo real espera 1,5 s antes de consultar, el sondeo es lento con el WebSocket conectado y se pausa con la pestaña oculta. El recorrido del vehículo seleccionado se dibuja como historial, sin seguirlo en vivo.
+- **App móvil** (Expo, Android): mapa, históricos, caché SQLite y la misma identidad visual que la web.
+- **Simulador** de telemetría con escenarios reproducibles (`normal`, `low-fuel`, `refuel`, `duplicate`, `disconnected`, `out-of-order`, `recovery`, `invalid`) sobre una red de avenidas de Bogotá con geometría real de calles: cada vehículo encadena viajes A → B → C y deja su trazado en el histórico.
 
 ## Inicio rápido
 
@@ -32,7 +34,7 @@ Los valores de `.env.example` son públicos y exclusivos de demostración local.
 dotnet test apps/api/Simon.Fleet.sln     # unitarias, SignalR, rate limit y PostgreSQL real (requiere Docker)
 pnpm typecheck && pnpm build             # web, mobile y paquetes compartidos
 python3 scripts/smoke.py                 # smoke contra la pila Docker
-pnpm test                                # unitarias web (vitest)
+pnpm test                                # unitarias web y mobile (vitest)
 pnpm --filter @simon/web test:e2e        # E2E Playwright (pila Docker arriba, ver docs/TESTING.md)
 ```
 

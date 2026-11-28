@@ -51,7 +51,17 @@ El service worker (`simon-shell-v2`) precachea el HTML y los assets de Next. Com
 
 **Límites conocidos.** El mapa base necesita red: sin conexión se ven los marcadores sobre fondo vacío y la UI lo avisa. La caducidad usa el reloj del equipo (cubre un reloj atrasado, no uno adelantado). No hay cola de mutaciones (el dashboard es de lectura) ni outbox. La caché no es autorización permanente: cualquier dato servido offline ya fue autorizado para ese usuario y caduca.
 
-**Mobile (en construcción).** SQLite para snapshot e históricos y SecureStore para la sesión; mismo modelo de sincronización por REST en arranque, reconexión y polling. La API es la fuente de verdad en ambas plataformas.
+**Mobile.** SQLite (almacén clave-valor) para snapshot e históricos con la misma caducidad, y SecureStore para la sesión; mismo modelo de sincronización por REST en arranque, reconexión y polling. La API es la fuente de verdad en ambas plataformas. La lógica pura (fechas, política de sincronización, seguimiento y trazado) está cubierta con vitest; las pantallas se validaron a mano en un dispositivo Android con Expo Go.
+
+## Interfaz y experiencia
+
+Web y mobile comparten identidad visual: barra azul marino con el logo, tema claro por defecto y oscuro opcional, indicadores de resumen (flota, reportando, obsoletos, alertas) y estados siempre con texto o icono, nunca solo color. La lista se ordena por urgencia y la búsqueda es solo por placa. "Conductor" se interpreta como vehículo: el modelo no tiene conductores.
+
+**Sincronización.** Un aviso WebSocket no consulta de inmediato: espera 1,5 s y hace una sola petición, de modo que una ráfaga de lecturas produce una consulta. Con el WebSocket conectado el sondeo de seguridad corre cada 30 s; sin él, cada 5 s. No se consulta con la pestaña o la app oculta; al volver se pone al día. El indicador "Sincronizando" solo aparece con el botón manual; las actualizaciones automáticas son silenciosas. Coste: un dato puede tardar hasta ~1,5 s más en verse, a cambio de bastante menos tráfico (la suite E2E pasó de 2,2 min a unos 30 s).
+
+**Trazado como historial.** Al seleccionar un vehículo se dibuja una vez su recorrido (lecturas del rango elegido: 15 min, 1 h o 6 h en web) y no se recalcula con cada lectura; el marcador sí se mueve en vivo. La línea se corta donde hay saltos mayores de 2 km o 15 min en lugar de unir puntos lejanos, y es discontinua si viene de la caché. Por eso el final de la línea puede quedar detrás del marcador hasta que se vuelva a seleccionar el vehículo. El mapa no persigue al vehículo: el seguimiento de cámara es opcional (botón "Seguir", desactivado por defecto) y se pausa si el usuario mueve el mapa. Al seleccionar, el mapa queda visible arriba (~40 % de la pantalla) y la ficha debajo.
+
+**Simulador.** Los vehículos recorren calles reales de Bogotá. La geometría se obtuvo una vez del servicio público de rutas OSRM y está fija en el código (`BogotaRoadData.cs`): el simulador es determinista y no depende de ningún servicio en ejecución. El consumo es físico (1,2 L/h en reposo + 0,18 L/h por km/h) y un tanque vacío detiene el vehículo hasta que se recarga. `MOTION_SCALE` (por defecto 8) acelera solo el recorrido sobre el mapa para la demostración; velocidad y combustible siguen siendo físicos.
 
 ## Tiempo real y push
 
