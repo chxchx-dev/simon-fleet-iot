@@ -74,4 +74,11 @@ Emulador Android: API `http://10.0.2.2:8080`. Dispositivo físico: IP LAN del eq
 
 ## Migraciones
 
-Agregar `Microsoft.EntityFrameworkCore.Design` en la versión compatible con el proveedor Npgsql y una herramienta local `dotnet-ef` de la misma versión mayor. Crear migración inicial apuntando al proyecto Infrastructure y al startup Api, configurar la creación del contexto de diseño si es necesario y sustituir `EnsureCreatedAsync` por un flujo de migración explícito. Probar sobre una base demo nueva: una base creada mediante EnsureCreated no tiene historial de migraciones y no debe actualizarse a ciegas.
+Las migraciones EF viven en `apps/api/src/Simon.Fleet.Infrastructure/Persistence/Migrations` y se aplican con `Database.MigrateAsync()` al arrancar solo en Development con `Demo:Enabled=true` (el seed demo es idempotente y no sobrescribe usuarios). Herramienta local `dotnet-ef` en `.config/dotnet-tools.json`:
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Nombre> --project apps/api/src/Simon.Fleet.Infrastructure --output-dir Persistence/Migrations
+```
+
+Una base creada antes con `EnsureCreated` no tiene historial de migraciones y el arranque fallará con "relation already exists": recréala. Solo en demo: `docker compose down -v` (borra el volumen `pgdata`). No lo hagas con datos que importen.
