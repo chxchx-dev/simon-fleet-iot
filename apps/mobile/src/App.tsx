@@ -5,9 +5,14 @@ import { clearCache } from './lib/cache';
 import { endSession, loadSession, saveSession } from './features/sessionStore';
 import { LoginScreen } from './features/LoginScreen';
 import { Dashboard } from './features/Dashboard';
-import { colors } from './theme';
+import { ThemeProvider, useTheme } from './theme';
 
 export default function App() {
+  return <ThemeProvider><Root /></ThemeProvider>;
+}
+
+function Root() {
+  const { colors } = useTheme();
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
 
