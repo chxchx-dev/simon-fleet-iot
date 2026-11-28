@@ -26,15 +26,12 @@ builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins(config["Cors:Ori
 builder.Services.AddProblemDetails();
 var app=builder.Build();
 app.UseExceptionHandler(); app.UseCors(); app.UseAuthentication(); app.UseAuthorization();
-// Seed only in development. Replace EnsureCreated with migrations before deployment.
+// Migrations + demo seed only in Development with Demo:Enabled. A DB created by the old EnsureCreated bootstrap must be recreated (see SETUP.md).
 if(app.Environment.IsDevelopment() && config.GetValue<bool>("Demo:Enabled")) {
-    using var scope=app.Services.CreateScope(); var db=scope.ServiceProvider.GetRequiredService<FleetDb>();
-    await db.Database.EnsureCreatedAsync();
-    if(!await db.Users.AnyAsync()) {
-        db.Users.AddRange(new User {Id=Guid.NewGuid(),Email="admin@demo.local",Role="Admin",PasswordHash=PasswordHasher.Hash(config["Demo:AdminPassword"] ?? throw new InvalidOperationException("Demo password required"))}, new User {Id=Guid.NewGuid(),Email="operator@demo.local",Role="Operator",PasswordHash=PasswordHasher.Hash(config["Demo:OperatorPassword"] ?? throw new InvalidOperationException("Demo password required"))});
-    }
-    if(!await db.Vehicles.AnyAsync()) for(int i=1;i<=8;i++) db.Vehicles.Add(new Vehicle {Id=Guid.NewGuid(),Plate=$"SIM-{i:000}",DeviceSerial=$"DEV-DEMO-{i:0000}",TankCapacity=60});
-    await db.SaveChangesAsync();
+    using var scope=app.Services.CreateScope();
+    await DemoSeeder.MigrateAndSeed(scope.ServiceProvider.GetRequiredService<FleetDb>(),
+        config["Demo:AdminPassword"] ?? throw new InvalidOperationException("Demo password required"),
+        config["Demo:OperatorPassword"] ?? throw new InvalidOperationException("Demo password required"));
 }
 app.MapGet("/health",async (FleetDb db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.Ok(new {status="ok"}):Results.StatusCode(503));
 var api=app.MapGroup("/api/v1");

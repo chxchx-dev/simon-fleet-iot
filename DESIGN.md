@@ -23,7 +23,7 @@ Monolito organizado por capacidades y capas, no módulos físicamente aislados. 
 
 ## Persistencia
 
-Vehicle 1:N TelemetryRecord y FuelAlert; User independiente. PK del evento = UUID idempotente. Índice compuesto por vehicleId y recordedAt; índice único parcial para una alerta activa. Seed demo con 8 vehículos y 2 usuarios. La última lectura se obtiene por fecha; no hay tabla de proyección, porque 8 vehículos no justifican aún una segunda escritura. Consultas N+1 en snapshot son deuda de rendimiento. EnsureCreated es exclusivamente bootstrap local: migraciones pendientes.
+Vehicle 1:N TelemetryRecord y FuelAlert; User independiente. PK del evento = UUID idempotente. Índice compuesto por vehicleId y recordedAt; índice único parcial para una alerta activa. Seed demo con 8 vehículos y 2 usuarios. La última lectura se obtiene por fecha; no hay tabla de proyección, porque 8 vehículos no justifican aún una segunda escritura. Consultas N+1 en snapshot son deuda de rendimiento. El esquema se gestiona con migraciones EF (`InitialCreate`) y configuración explícita por entidad (`IEntityTypeConfiguration`): longitudes máximas, `timestamptz`, índices únicos (serial, placa, email), un índice único parcial para la alerta activa y check constraints (latitud/longitud, velocidad y combustible >= 0, capacidad > 0, rol permitido, email en minúsculas). Las migraciones se aplican al arrancar solo en Development/Demo; en otros entornos deben ejecutarse como paso de despliegue.
 
 ## Predicción
 
