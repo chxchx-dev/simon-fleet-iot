@@ -105,3 +105,18 @@ export function alertedVehicles(views: VehicleView[]): AlertedVehicle[] {
     .filter((v): v is AlertedVehicle => v.alert !== null)
     .sort((a, b) => a.alert.autonomyMinutes - b.alert.autonomyMinutes);
 }
+
+/** Most urgent first, so a problem is never buried below healthy vehicles. */
+const STATUS_PRIORITY: Record<VehicleStatus, number> = { alert: 0, stale: 1, 'no-data': 2, ok: 3 };
+
+export function sortByPriority(views: VehicleView[]): VehicleView[] {
+  return [...views].sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status] || a.plate.localeCompare(b.plate));
+}
+
+export type StatusFilter = 'all' | VehicleStatus;
+
+/** `query` matches the plate only: operators must not be able to search by real device id. */
+export function filterVehicles(views: VehicleView[], filter: StatusFilter, query: string): VehicleView[] {
+  const q = query.trim().toLowerCase();
+  return views.filter(v => (filter === 'all' || v.status === filter) && (q === '' || v.plate.toLowerCase().includes(q)));
+}

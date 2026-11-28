@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert, Snapshot, Telemetry, Vehicle } from '@simon/contracts';
-import { alertedVehicles, clockOffset, summarize, toChartPoints, toVehicleViews, visibleAlerts } from './fleetView';
+import { alertedVehicles, clockOffset, filterVehicles, sortByPriority, summarize, toChartPoints, toVehicleViews, visibleAlerts, type VehicleStatus, type VehicleView } from './fleetView';
 
 const NOW = Date.parse('2026-11-28T12:00:00Z');
 const ctx = { nowMs: NOW, clockOffsetMs: 0, staleAfterSeconds: 60 };
@@ -89,5 +89,23 @@ describe('clockOffset', () => {
   it('is serverTime minus local receive time', () => {
     expect(clockOffset('2026-11-28T12:00:05Z', NOW)).toBe(5000);
     expect(clockOffset('bad', NOW)).toBe(0);
+  });
+});
+
+describe('sortByPriority / filterVehicles', () => {
+  const mk = (plate: string, status: VehicleStatus) => ({ id: plate, plate, deviceId: 'd', latest: null, ageSeconds: null, stale: status === 'stale', status, alert: null }) as VehicleView;
+  const views = [mk('A-1', 'ok'), mk('B-2', 'stale'), mk('C-3', 'alert'), mk('D-4', 'no-data'), mk('A-0', 'ok')];
+
+  it('orders alert, stale, no-data, ok and then by plate', () => {
+    expect(sortByPriority(views).map(v => v.plate)).toEqual(['C-3', 'B-2', 'D-4', 'A-0', 'A-1']);
+  });
+  it('does not mutate the input', () => {
+    sortByPriority(views);
+    expect(views[0].plate).toBe('A-1');
+  });
+  it('filters by status and plate text', () => {
+    expect(filterVehicles(views, 'ok', '').map(v => v.plate)).toEqual(['A-1', 'A-0']);
+    expect(filterVehicles(views, 'all', ' c-').map(v => v.plate)).toEqual(['C-3']);
+    expect(filterVehicles(views, 'alert', 'a-')).toEqual([]);
   });
 });

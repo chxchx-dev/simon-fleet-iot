@@ -2,7 +2,7 @@
 // assets (same origin, GET). It never stores API responses, tokens or any
 // user- or role-specific data: that lives in the page's own storage, scoped per
 // identity and cleared on logout.
-const CACHE = 'simon-shell-v2';
+const CACHE = 'simon-shell-v3';
 const STATIC_PREFIX = '/_next/static/';
 
 // Static asset paths referenced by the shell HTML, including chunks that are

@@ -25,3 +25,19 @@ export function formatAge(seconds: number): string {
 export function isFresh(savedAt: number, nowMs: number, maxAgeMs: number): boolean {
   return savedAt <= nowMs && nowMs - savedAt <= maxAgeMs;
 }
+
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** Reader-friendly local date: "hoy, 09:03", "ayer, 23:10", "28 nov, 09:03" (exact UTC via formatUtc). */
+export function formatFriendly(iso: string | number, nowMs: number = Date.now()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const p = (n: number) => String(n).padStart(2, '0');
+  const clock = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date(nowMs)) - day(d)) / 86_400_000);
+  if (diff === 0) return `hoy, ${clock}`;
+  if (diff === 1) return `ayer, ${clock}`;
+  const year = d.getFullYear() === new Date(nowMs).getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}, ${clock}`;
+}

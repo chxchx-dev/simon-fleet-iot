@@ -1,6 +1,7 @@
 import Storage from 'expo-sqlite/kv-store';
 import { CACHE_MAX_AGE_MS } from './config';
 import { isFresh } from './time';
+import { THEME_KEY } from '../theme';
 
 // Cache of already-authorised API responses (operators only ever store masked ids and
 // no alerts). Keys include user and role; everything is wiped on logout/identity change.
@@ -32,7 +33,12 @@ export async function writeCache<T>(key: string, data: T): Promise<void> {
 }
 
 export async function clearCache(): Promise<void> {
-  try { await Storage.clear(); } catch { /* ignore */ }
+  try {
+    // The theme is a UI preference, not user data: keep it across logout.
+    const theme = await Storage.getItem(THEME_KEY);
+    await Storage.clear();
+    if (theme !== null) await Storage.setItem(THEME_KEY, theme);
+  } catch { /* ignore */ }
 }
 
 export const snapshotKey = (userId: string, role: string) => `snapshot:${userId}:${role}`;

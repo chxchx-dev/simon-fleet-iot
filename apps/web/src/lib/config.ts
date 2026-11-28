@@ -16,7 +16,11 @@ export const STALE_AFTER_SECONDS = positiveNumber(process.env.NEXT_PUBLIC_STALE_
  * OpenMapTiles schema; attribution is rendered by MapLibre from the tile source.
  * Override with NEXT_PUBLIC_MAP_STYLE_URL if the public instance is unavailable.
  */
-export const MAP_STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL ?? 'https://tiles.openfreemap.org/styles/dark';
+const MAP_STYLE_OVERRIDE = process.env.NEXT_PUBLIC_MAP_STYLE_URL;
+export const MAP_STYLE_URLS = {
+  light: MAP_STYLE_OVERRIDE ?? 'https://tiles.openfreemap.org/styles/positron',
+  dark: MAP_STYLE_OVERRIDE ?? 'https://tiles.openfreemap.org/styles/dark',
+} as const;
 
 /** REST reconciliation interval; covers missed realtime events (no durable delivery). */
 export const SYNC_INTERVAL_MS = 5000;

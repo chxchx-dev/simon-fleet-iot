@@ -1,4 +1,4 @@
-import { formatAge, formatUtc } from '../../../lib/time';
+import { formatAge, formatFriendly, formatUtc } from '../../../lib/time';
 import type { VehicleView } from '../fleetView';
 import { StatusBadge } from './StatusBadge';
 
@@ -28,7 +28,7 @@ export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
               </span>
             ) : null}
             <span className={v.stale ? 'vehicle__age vehicle__age--stale' : 'vehicle__age'}>
-              {v.latest ? <>Última lectura {formatAge(v.ageSeconds)} · <time dateTime={v.latest.recordedAt}>{formatUtc(v.latest.recordedAt)}</time></> : 'Sin lecturas registradas'}
+              {v.latest ? <>Última lectura {formatAge(v.ageSeconds)} · <time dateTime={v.latest.recordedAt} title={formatUtc(v.latest.recordedAt)}>{formatFriendly(v.latest.recordedAt)}</time></> : 'Sin lecturas registradas'}
             </span>
           </button>
         </li>

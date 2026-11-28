@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageSeconds, formatAge, formatLocal, formatUtc, isStale } from './time';
+import { ageSeconds, formatAge, formatFriendly, formatLocal, formatUtc, isStale } from './time';
 import { positiveNumber } from './config';
 
 describe('formatUtc', () => {
@@ -68,5 +68,16 @@ describe('positiveNumber', () => {
     expect(positiveNumber('0', 60)).toBe(60);
     expect(positiveNumber('-5', 60)).toBe(60);
     expect(positiveNumber('120', 60)).toBe(120);
+  });
+});
+
+describe('formatFriendly', () => {
+  const now = new Date(2026, 10, 28, 15, 0, 0).getTime();
+  it('uses relative day names and omits the current year', () => {
+    expect(formatFriendly(new Date(2026, 10, 28, 9, 3).getTime(), now)).toBe('hoy, 09:03');
+    expect(formatFriendly(new Date(2026, 10, 27, 23, 10).getTime(), now)).toBe('ayer, 23:10');
+    expect(formatFriendly(new Date(2026, 9, 5, 8, 0).getTime(), now)).toBe('5 oct, 08:00');
+    expect(formatFriendly(new Date(2025, 0, 2, 8, 0).getTime(), now)).toBe('2 ene 2025, 08:00');
+    expect(formatFriendly('nope', now)).toBe('—');
   });
 });
