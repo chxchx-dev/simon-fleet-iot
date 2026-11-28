@@ -4,23 +4,26 @@
   "version": "0.1.0",
   "main": "index.ts",
   "scripts": {
-    "start": "expo start --dev-client",
+    "start": "expo start --go",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "expo": "~54.0.0",
-    "react": "19.1.0",
-    "react-native": "0.81.5",
-    "expo-dev-client": "~6.0.0",
-    "expo-secure-store": "~15.0.0",
-    "expo-sqlite": "~16.0.0",
-    "@simon/contracts": "workspace:*",
     "@simon/api-client": "workspace:*",
-    "@simon/realtime": "workspace:*"
+    "@simon/contracts": "workspace:*",
+    "@simon/realtime": "workspace:*",
+    "expo": "~58.1.0",
+    "expo-dev-client": "~58.0.22",
+    "expo-network": "~58.0.6",
+    "expo-secure-store": "~58.0.3",
+    "expo-sqlite": "~58.0.18",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-maps": "1.29.11",
+    "react-native-svg": "15.16.0"
   },
   "devDependencies": {
-    "typescript": "~5.9.2",
-    "@types/react": "~19.1.0"
+    "@types/react": "~19.3.3",
+    "typescript": "~6.0.3"
   }
 }
