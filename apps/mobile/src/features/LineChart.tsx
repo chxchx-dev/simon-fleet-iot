@@ -1,12 +1,15 @@
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
-import { colors } from '../theme';
+import { useTheme, type Palette } from '../theme';
 
 const W = 300;
 const H = 90;
 
 /** Minimal line chart. `values` are plotted in order; the unit is always shown. */
 export function LineChart({ title, unit, values, color }: { title: string; unit: string; values: number[]; color: string }) {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const finite = values.filter(Number.isFinite);
   const min = Math.min(...finite);
   const max = Math.max(...finite);
@@ -30,7 +33,7 @@ export function LineChart({ title, unit, values, color }: { title: string; unit:
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   box: { gap: 6 },
   head: { flexDirection: 'row', justifyContent: 'space-between' },
   title: { color: colors.text, fontWeight: '600' },

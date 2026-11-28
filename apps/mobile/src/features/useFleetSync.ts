@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session, Snapshot } from '@simon/contracts';
 import { ApiError, createApi } from '@simon/api-client';
 import { createFleetConnection } from '@simon/realtime';
@@ -16,7 +16,15 @@ export interface FleetState {
 }
 
 /** Snapshot + SignalR invalidations + polling fallback. WS events carry no data: we refetch. */
-export function useFleetSync(session: Session, onUnauthorized: () => void): FleetState {
+export interface FleetSync extends FleetState {
+  syncing: boolean;
+  /** Manual refresh: retries the realtime link and re-fetches over REST. Resolves true on success. */
+  refresh(): Promise<boolean>;
+}
+
+export function useFleetSync(session: Session, onUnauthorized: () => void): FleetSync {
+  const [syncing, setSyncing] = useState(false);
+  const manual = useRef<() => Promise<boolean>>(async () => false);
   const [state, setState] = useState<FleetState>({ snapshot: null, link: 'reconnecting', syncedAt: null, fromCache: false });
   const unauthorized = useRef(onUnauthorized);
   unauthorized.current = onUnauthorized;
@@ -24,6 +32,7 @@ export function useFleetSync(session: Session, onUnauthorized: () => void): Flee
   useEffect(() => {
     let alive = true;
     let busy = false;
+    let lastOk = false;
     const api = createApi(API_URL, session.token);
     const key = snapshotKey(session.userId, session.role);
 
@@ -34,9 +43,12 @@ export function useFleetSync(session: Session, onUnauthorized: () => void): Flee
     async function sync() {
       if (!alive || busy) return;
       busy = true;
+      setSyncing(true);
+      lastOk = false;
       try {
         const data = await api.snapshot();
         if (!alive) return;
+        lastOk = true;
         setState((s) => ({ ...s, snapshot: data, syncedAt: Date.now(), fromCache: false, link: s.link === 'offline' ? 'reconnecting' : s.link }));
         void writeCache(key, data);
       } catch (e) {
@@ -45,6 +57,7 @@ export function useFleetSync(session: Session, onUnauthorized: () => void): Flee
         else setState((s) => ({ ...s, link: 'offline', fromCache: s.snapshot !== null }));
       } finally {
         busy = false;
+        if (alive) setSyncing(false);
       }
     }
 
@@ -57,11 +70,14 @@ export function useFleetSync(session: Session, onUnauthorized: () => void): Flee
       }
     };
 
+    manual.current = async () => { connect(); await sync(); return alive && lastOk; };
+
     void sync();
     connect();
     const timer = setInterval(() => { void sync(); connect(); }, SYNC_INTERVAL_MS);
     return () => { alive = false; clearInterval(timer); void hub.stop().catch(() => {}); };
   }, [session.token, session.userId, session.role]);
 
-  return state;
+  const refresh = useCallback(() => manual.current(), []);
+  return { ...state, syncing, refresh };
 }
