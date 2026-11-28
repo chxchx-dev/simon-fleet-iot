@@ -5,22 +5,24 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@simon/api-client": "workspace:*",
+    "@simon/contracts": "workspace:*",
+    "@simon/realtime": "workspace:*",
+    "maplibre-gl": "^5.6.0",
     "next": "^15.5.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "maplibre-gl": "^5.6.0",
-    "recharts": "^3.1.0",
-    "@simon/contracts": "workspace:*",
-    "@simon/api-client": "workspace:*",
-    "@simon/realtime": "workspace:*"
+    "recharts": "^3.1.0"
   },
   "devDependencies": {
-    "typescript": "^5.8.3",
     "@types/node": "^22.0.0",
     "@types/react": "~19.1.0",
-    "@types/react-dom": "~19.1.0"
+    "@types/react-dom": "~19.1.0",
+    "typescript": "^5.8.3",
+    "vitest": "5.1.2"
   }
 }

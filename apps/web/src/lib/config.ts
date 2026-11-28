@@ -1,0 +1,25 @@
+// Runtime configuration. NEXT_PUBLIC_* values are inlined at build time, so they
+// must be read with literal property access.
+
+export function positiveNumber(raw: string | undefined, fallback: number): number {
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
+
+/** A vehicle whose latest reading is older than this is flagged as stale. */
+export const STALE_AFTER_SECONDS = positiveNumber(process.env.NEXT_PUBLIC_STALE_AFTER_SECONDS, 60);
+
+/**
+ * Vector style without API key. OpenFreeMap serves OpenStreetMap data (ODbL) with
+ * OpenMapTiles schema; attribution is rendered by MapLibre from the tile source.
+ * Override with NEXT_PUBLIC_MAP_STYLE_URL if the public instance is unavailable.
+ */
+export const MAP_STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL ?? 'https://tiles.openfreemap.org/styles/dark';
+
+/** REST reconciliation interval; covers missed realtime events (no durable delivery). */
+export const SYNC_INTERVAL_MS = 5000;
+
+/** Server limit for the history endpoint. */
+export const HISTORY_MAX_POINTS = 500;
