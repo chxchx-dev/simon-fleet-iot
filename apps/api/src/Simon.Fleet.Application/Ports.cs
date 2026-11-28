@@ -1,0 +1,27 @@
+using Simon.Fleet.Domain;
+namespace Simon.Fleet.Application;
+// Purpose-specific ports implemented by Infrastructure (no generic repository).
+public interface IUserStore { Task<User?> FindUser(string email, CancellationToken ct); }
+/// <summary>Read side: one query per use, no N+1.</summary>
+public interface IFleetQueries {
+    Task<IReadOnlyList<(Vehicle Vehicle, TelemetryRecord? Latest)>> VehiclesWithLatest(CancellationToken ct);
+    Task<IReadOnlyList<FuelAlert>> ActiveAlerts(CancellationToken ct);
+    Task<bool> VehicleExists(Guid vehicleId, CancellationToken ct);
+    /// <summary>Newest <paramref name="limit"/> readings in range, returned in chronological order.</summary>
+    Task<IReadOnlyList<TelemetryRecord>> History(Guid vehicleId, DateTimeOffset? from, DateTimeOffset? to, int limit, CancellationToken ct);
+}
+/// <summary>Write side of ingestion. <see cref="InTransaction"/> serialises work per vehicle (lock + DB transaction).</summary>
+public interface IIngestionGateway {
+    Task<Vehicle?> FindVehicleByDevice(string deviceId, CancellationToken ct);
+    Task<T> InTransaction<T>(Guid vehicleId, Func<IIngestionTransaction, Task<T>> work, CancellationToken ct);
+}
+public interface IIngestionTransaction {
+    Task<bool> EventExists(Guid eventId, CancellationToken ct);
+    /// <summary>Latest readings by RecordedAt, newest first.</summary>
+    Task<IReadOnlyList<TelemetryRecord>> LatestReadings(Guid vehicleId, int max, CancellationToken ct);
+    Task<FuelAlert?> ActiveAlert(Guid vehicleId, CancellationToken ct);
+    void AddReading(TelemetryRecord reading);
+    void AddAlert(FuelAlert alert);
+    /// <summary>Persists added/modified entities inside the open transaction; the transaction commits when <see cref="IIngestionGateway.InTransaction"/> returns, and only then may anything be published.</summary>
+    Task Commit(CancellationToken ct);
+}
