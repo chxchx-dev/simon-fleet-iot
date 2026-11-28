@@ -47,6 +47,9 @@ jobs:
     needs: [web]
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare Compose environment
+        id: prepare_compose
+        run: cp .env.example .env
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -57,7 +60,9 @@ jobs:
       - name: Start the stack
         run: |
           LOGIN_RATE_LIMIT=100 docker compose --env-file .env up --build -d postgres api web
-          for i in $(seq 1 60); do curl -fs http://localhost:8080/health && break; sleep 2; done
+          for i in $(seq 1 60); do curl -fs http://localhost:8080/health && exit 0; sleep 2; done
+          docker compose --env-file .env logs --tail=80 api
+          exit 1
       - name: Playwright
         run: |
           set -a; . ./.env; set +a
