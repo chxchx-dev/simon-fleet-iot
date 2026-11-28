@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageSeconds, formatAge, formatUtc, isStale } from './time';
+import { ageSeconds, formatAge, formatLocal, formatUtc, isStale } from './time';
 import { positiveNumber } from './config';
 
 describe('formatUtc', () => {
@@ -8,6 +8,17 @@ describe('formatUtc', () => {
   });
   it('returns a dash for invalid input', () => {
     expect(formatUtc('not-a-date')).toBe('—');
+  });
+});
+
+describe('formatLocal', () => {
+  it('formats with a zone name without throwing', () => {
+    const text = formatLocal('2026-11-28T14:03:22Z');
+    expect(text).toMatch(/2026/);
+    expect(text).toMatch(/\d{2}:03:22/);
+  });
+  it('returns a dash for invalid input', () => {
+    expect(formatLocal('nope')).toBe('—');
   });
 });
 

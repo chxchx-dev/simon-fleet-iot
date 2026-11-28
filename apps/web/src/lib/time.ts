@@ -13,7 +13,8 @@ export function formatUtc(iso: string | number | Date): string {
 export function formatLocal(iso: string | number | Date): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'medium', timeZoneName: 'short' } as Intl.DateTimeFormatOptions);
+  // dateStyle/timeStyle cannot be combined with timeZoneName, so list fields explicitly.
+  return d.toLocaleString('es-CO', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
 }
 
 /** Short local time for chart axes. */
