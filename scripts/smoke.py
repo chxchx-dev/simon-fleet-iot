@@ -26,13 +26,15 @@ req('/api/v1/alerts',token=o,expected=403)
 admin=req('/api/v1/fleet/snapshot',token=a); operator=req('/api/v1/fleet/snapshot',token=o)
 assert admin['vehicles'] and all('****' in v['deviceId'] for v in operator['vehicles'])
 assert not operator['alerts']
-# Run on a clean DB with simulator stopped for deterministic prediction.
+# A full-tank reading (a refuel, >1 L up) cuts the prediction window, so earlier simulator readings don't affect this series.
+# Re-running within ~11 min on the same device makes these readings late: use SMOKE_DEVICE=DEV-DEMO-000N.
+# Stop the simulator anyway: its readings arriving in between would still join the series.
 now=datetime.now(timezone.utc)
-for fuel,offset in [(10,-10),(8,0)]:
-    event={'eventId':str(uuid.uuid4()),'deviceId':'DEV-DEMO-0001','recordedAt':(now+timedelta(minutes=offset)).isoformat(),'latitude':10.98,'longitude':-74.8,'speed':40,'fuelLiters':fuel,'temperature':75}
+for fuel,offset in [(60,-11),(10,-10),(8,0)]:
+    event={'eventId':str(uuid.uuid4()),'deviceId':os.environ.get('SMOKE_DEVICE','DEV-DEMO-0001'),'recordedAt':(now+timedelta(minutes=offset)).isoformat(),'latitude':4.65,'longitude':-74.08,'speed':40,'fuelLiters':fuel,'temperature':75}
     result=req('/api/v1/telemetry',event,key=os.environ['DEVICE_API_KEY']); assert result['status']=='accepted'
 assert req('/api/v1/telemetry',event,key=os.environ['DEVICE_API_KEY'])['status']=='duplicate'
-assert any(x['vehicleId']==result['vehicleId'] for x in req('/api/v1/alerts',token=a)), 'Expected alert; use a clean DB and stop simulator'
+assert any(x['vehicleId']==result['vehicleId'] for x in req('/api/v1/alerts',token=a)), 'Expected alert; stop the simulator and retry'
 assert not req('/api/v1/fleet/snapshot',token=o)['alerts']
 vid=result['vehicleId']
 hist=req(f'/api/v1/vehicles/{vid}/telemetry?limit=5',token=a)
