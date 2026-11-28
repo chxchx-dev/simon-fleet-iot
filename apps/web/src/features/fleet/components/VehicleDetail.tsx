@@ -58,7 +58,7 @@ export function VehicleDetail({ vehicle: v, history, rangeMinutes, onRangeChange
         </div>
         <p className="muted small" aria-live="polite">
           {history.loading ? 'Actualizando histórico…' : `${points.length} lecturas${points.length >= HISTORY_MAX_POINTS ? ` (máximo ${HISTORY_MAX_POINTS}, las más recientes)` : ''}`}
-          {history.source === 'cache' && !history.loading ? ' · copia guardada localmente' : ''}
+          {history.source === 'cache' && !history.loading && history.cachedAt !== null ? ` · copia guardada el ${formatUtc(history.cachedAt)}` : ''}
         </p>
         {history.error && <p className="warn small" role="status">{history.error}</p>}
         <HistoryChart points={points} metric="speedKmh" />
