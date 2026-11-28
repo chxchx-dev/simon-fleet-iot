@@ -6,7 +6,8 @@
   "scripts": {
     "start": "expo start --go",
     "android": "expo run:android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@simon/api-client": "workspace:*",
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.3",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "5.1.2"
   }
 }
