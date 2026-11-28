@@ -7,11 +7,13 @@ import type { FleetData } from './fleetData';
 export interface VehicleHistory {
   readings: Telemetry[];
   source: 'network' | 'cache' | null;
+  /** Epoch ms when the cached copy on screen was saved; null for network data. */
+  cachedAt: number | null;
   loading: boolean;
   error: string;
 }
 
-const EMPTY: VehicleHistory = { readings: [], source: null, loading: false, error: '' };
+const EMPTY: VehicleHistory = { readings: [], source: null, cachedAt: null, loading: false, error: '' };
 
 /**
  * Loads history for the selected vehicle and re-fetches whenever its latest
@@ -29,12 +31,12 @@ export function useVehicleHistory(data: FleetData, vehicleId: string | null, ran
     if (shownKey.current !== key) {
       shownKey.current = key;
       const cached = data.cachedHistory(vehicleId, range);
-      setState({ readings: cached ?? [], source: cached ? 'cache' : null, loading: true, error: '' });
+      setState({ readings: cached?.readings ?? [], source: cached ? 'cache' : null, cachedAt: cached?.savedAt ?? null, loading: true, error: '' });
     } else {
       setState(s => ({ ...s, loading: true }));
     }
     data.history(vehicleId, range).then(
-      readings => { if (active) setState({ readings, source: 'network', loading: false, error: '' }); },
+      readings => { if (active) setState({ readings, source: 'network', cachedAt: null, loading: false, error: '' }); },
       error => {
         if (!active) return;
         const message = error instanceof ApiError

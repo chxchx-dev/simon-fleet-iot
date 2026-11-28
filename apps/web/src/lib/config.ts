@@ -23,3 +23,9 @@ export const SYNC_INTERVAL_MS = 5000;
 
 /** Server limit for the history endpoint. */
 export const HISTORY_MAX_POINTS = 500;
+
+/**
+ * Locally stored fleet data older than this is discarded instead of shown. Keeps
+ * a device that was offline for days from presenting a stale picture as current.
+ */
+export const CACHE_MAX_AGE_MS = positiveNumber(process.env.NEXT_PUBLIC_CACHE_MAX_AGE_HOURS, 24) * 3_600_000;

@@ -1,6 +1,7 @@
 import { createApi } from '@simon/api-client';
 import type { Session, Snapshot, Telemetry } from '@simon/contracts';
-import { API_BASE_URL, HISTORY_MAX_POINTS } from '../../lib/config';
+import { API_BASE_URL, CACHE_MAX_AGE_MS, HISTORY_MAX_POINTS } from '../../lib/config';
+import { type KeyValueStore, clearPrefix, readEntry, writeEntry } from '../../lib/offlineCache';
 
 // Single data-access module for the dashboard. Every read goes through here so
 // that caching policy (expiry, storage backend, identity checks) can change in
@@ -16,27 +17,31 @@ export interface FleetData {
   snapshot(): Promise<Snapshot>;
   history(vehicleId: string, range: HistoryRange): Promise<Telemetry[]>;
   cachedSnapshot(): Snapshot | null;
-  cachedHistory(vehicleId: string, range: HistoryRange): Telemetry[] | null;
+  cachedHistory(vehicleId: string, range: HistoryRange): { readings: Telemetry[]; savedAt: number } | null;
 }
 
 const PREFIX = 'simon:';
 const scope = (s: Session) => `${PREFIX}snapshot:${s.userId}:${s.role}`;
 const historyKey = (s: Session, vehicleId: string, range: HistoryRange) => `${scope(s)}:history:${vehicleId}:${range.minutes}`;
 
-function read<T>(key: string): T | null {
+/** localStorage, or null when unavailable (private mode, disabled storage). */
+function store(): KeyValueStore | null {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+    return localStorage;
   } catch {
     return null;
   }
 }
 
+function read<T>(key: string): { data: T; savedAt: number } | null {
+  const s = store();
+  const entry = s ? readEntry<T>(s, key, Date.now(), CACHE_MAX_AGE_MS) : null;
+  return entry ? { data: entry.data, savedAt: entry.savedAt } : null;
+}
+
 function write(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* Quota exceeded or storage disabled: keep working from the network. */
-  }
+  const s = store();
+  if (s) writeEntry(s, key, value, Date.now(), `${PREFIX}snapshot:`);
 }
 
 export function createFleetData(session: Session, baseUrl = API_BASE_URL): FleetData {
@@ -53,8 +58,11 @@ export function createFleetData(session: Session, baseUrl = API_BASE_URL): Fleet
       write(historyKey(session, vehicleId, range), data);
       return data;
     },
-    cachedSnapshot: () => read<Snapshot>(scope(session)),
-    cachedHistory: (vehicleId, range) => read<Telemetry[]>(historyKey(session, vehicleId, range)),
+    cachedSnapshot: () => read<Snapshot>(scope(session))?.data ?? null,
+    cachedHistory: (vehicleId, range) => {
+      const hit = read<Telemetry[]>(historyKey(session, vehicleId, range));
+      return hit ? { readings: hit.data, savedAt: hit.savedAt } : null;
+    },
   };
 }
 
@@ -79,9 +87,6 @@ export function claimFleetData(session: Session): void {
 
 /** Removes every locally stored fleet record. Called on logout and identity change. */
 export function clearFleetData(): void {
-  try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
-  } catch {
-    /* Storage unavailable. */
-  }
+  const s = store();
+  if (s) clearPrefix(s, PREFIX);
 }
