@@ -61,3 +61,4 @@ docker compose --profile demo down
 - Las pruebas de privacidad verifican que operadores nunca reciban ID real ni alertas en REST/WS/caché.
 - CI (`.github/workflows/ci.yml`) ejecuta `dotnet test` en dos pasos (`Category!=Integration` y `Category=Integration`, este último con Testcontainers sobre el Docker del runner) y `pnpm typecheck/build`; el job `e2e` levanta la pila con Docker Compose y ejecuta Playwright (el smoke se ejecuta aparte, con el límite de login por defecto).
 - El E2E necesita `LOGIN_RATE_LIMIT` alto porque cada prueba inicia sesión y el límite por defecto es 5 por minuto por IP; el límite en sí lo cubren las pruebas de integración. El valor por defecto de `compose.yaml` sigue siendo 5.
+- Los jobs fijan `ubuntu-24.04` en lugar de `ubuntu-latest`: Playwright 1.54 no soporta Ubuntu 26.04 (`playwright install --with-deps` falla). Al subir Playwright se puede volver a `ubuntu-latest`.
