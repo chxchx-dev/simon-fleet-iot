@@ -1,2 +1,2 @@
-import Dashboard from '../features/fleet/Dashboard';
-export default function Page(){return <Dashboard/>}
+import FleetApp from '../features/FleetApp';
+export default function Page() { return <FleetApp />; }
