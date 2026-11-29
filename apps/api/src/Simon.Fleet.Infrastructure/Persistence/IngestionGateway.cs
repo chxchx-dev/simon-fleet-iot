@@ -17,6 +17,7 @@ public sealed class IngestionGateway(FleetDb db) : IIngestionGateway {
         public async Task<IReadOnlyList<TelemetryRecord>> LatestReadings(Guid vehicleId, int max, CancellationToken ct) =>
             await db.Telemetry.AsNoTracking().Where(x => x.VehicleId == vehicleId).OrderByDescending(x => x.RecordedAt).ThenByDescending(x => x.Id).Take(max).ToListAsync(ct);
         public Task<FuelAlert?> ActiveAlert(Guid vehicleId, CancellationToken ct) => db.Alerts.SingleOrDefaultAsync(x => x.VehicleId == vehicleId && x.ResolvedAt == null, ct);
+        public Task<bool> HasActiveIncident(Guid vehicleId, CancellationToken ct) => db.Incidents.AnyAsync(x => x.VehicleId == vehicleId && x.ResolvedAt == null, ct);
         public void AddReading(TelemetryRecord reading) => db.Telemetry.Add(reading);
         public void AddAlert(FuelAlert alert) => db.Alerts.Add(alert);
         public Task Commit(CancellationToken ct) => db.SaveChangesAsync(ct);

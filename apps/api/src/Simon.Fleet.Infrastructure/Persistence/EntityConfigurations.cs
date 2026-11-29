@@ -78,3 +78,14 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User> {
         b.HasIndex(x => x.Email).IsUnique();
     }
 }
+internal sealed class PushSubscriptionConfiguration : IEntityTypeConfiguration<PushSubscription> {
+    public void Configure(EntityTypeBuilder<PushSubscription> b) {
+        b.ToTable("PushSubscriptions");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.ExpoPushToken).IsRequired().HasMaxLength(512);
+        b.Property(x => x.RegisteredAt).IsRequired().HasColumnType("timestamp with time zone");
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => x.ExpoPushToken).IsUnique();
+        b.HasIndex(x => x.UserId);
+    }
+}
