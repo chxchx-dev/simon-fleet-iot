@@ -10,6 +10,7 @@ public class FleetQueryServiceTests {
         public Task<IReadOnlyList<(Vehicle Vehicle, TelemetryRecord? Latest)>> VehiclesWithLatest(CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<(Vehicle, TelemetryRecord?)>>([(V, new TelemetryRecord { Id = Guid.NewGuid(), VehicleId = V.Id, Speed = 42, FuelLiters = 9, Temperature = 80 })]);
         public Task<IReadOnlyList<FuelAlert>> ActiveAlerts(CancellationToken ct) => Task.FromResult<IReadOnlyList<FuelAlert>>([new FuelAlert { Id = Guid.NewGuid(), VehicleId = V.Id, AutonomyMinutes = 12 }]);
+        public Task<IReadOnlyList<Incident>> ActiveIncidents(CancellationToken ct) => Task.FromResult<IReadOnlyList<Incident>>([new Incident { Id = Guid.NewGuid(), VehicleId = V.Id, Kind = IncidentKind.Accident }]);
         public Task<bool> VehicleExists(Guid id, CancellationToken ct) => Task.FromResult(Exists);
         public Task<IReadOnlyList<TelemetryRecord>> History(Guid id, DateTimeOffset? f, DateTimeOffset? t, int limit, CancellationToken ct) { LastLimit = limit; return Task.FromResult<IReadOnlyList<TelemetryRecord>>([]); }
     }
@@ -17,11 +18,11 @@ public class FleetQueryServiceTests {
     private FleetQueryService Svc() => new(q, new TestClock());
     [Fact] public async Task AdminSeesRealDeviceIdAndAlerts() {
         var s = await Svc().Snapshot(true, default);
-        Assert.Equal("DEV-DEMO-0001", s.Vehicles.Single().DeviceId); Assert.Single(s.Alerts);
+        Assert.Equal("DEV-DEMO-0001", s.Vehicles.Single().DeviceId); Assert.Single(s.Alerts); Assert.Single(s.Incidents);
     }
     [Fact] public async Task OperatorGetsMaskedDeviceIdAndNoAlerts() {
         var s = await Svc().Snapshot(false, default);
-        Assert.Equal("DEV-****-0001", s.Vehicles.Single().DeviceId); Assert.Empty(s.Alerts);
+        Assert.Equal("DEV-****-0001", s.Vehicles.Single().DeviceId); Assert.Empty(s.Alerts); Assert.Empty(s.Incidents);
         Assert.DoesNotContain("DEMO", System.Text.Json.JsonSerializer.Serialize(s));
     }
     [Fact] public async Task SnapshotDtoCarriesUnits() {
