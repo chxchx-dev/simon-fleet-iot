@@ -37,6 +37,7 @@ public static class FleetEndpoints {
             switch (outcome.Status) {
                 case IngestStatus.Invalid: return Results.BadRequest(new { error = outcome.Reason });
                 case IngestStatus.UnknownDevice: return Results.NotFound();
+                case IngestStatus.Halted: return Results.Conflict(new { error = outcome.Reason });
                 case IngestStatus.Duplicate: return Results.Ok(new IngestResponse("duplicate", outcome.VehicleId, "none", false));
             }
             // Persisted (transaction committed) before any notification. Invalidation only: no serial or alert payload on the shared channel.
