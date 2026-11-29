@@ -29,7 +29,7 @@ const RANK = { alert: 0, stale: 1, ok: 2 } as const;
 
 const LINK_TEXT: Record<Link, string> = { live: 'En vivo', reconnecting: 'Reconectando…', offline: 'Sin conexión · datos guardados' };
 const LINK_COLOR: Record<Link, 'ok' | 'stale' | 'alert'> = { live: 'ok', reconnecting: 'stale', offline: 'alert' };
-const ROLE_LABEL = { Admin: 'Administrador', Operator: 'Operador' } as const;
+const ROLE_LABEL = { Admin: 'Administrador', SuperAdmin: 'Super administrador', Operator: 'Operador' } as const;
 
 export function Dashboard({ session, onLogout, onUnauthorized }: { session: Session; onLogout: () => void; onUnauthorized: () => void }) {
   const { colors, mode, toggle } = useTheme();
@@ -59,7 +59,7 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
 
   const stale = vehicles.filter((v) => v.latest && isStale(v.latest.recordedAt, nowMs, STALE_AFTER_SECONDS)).length;
   const reporting = vehicles.filter((v) => v.latest).length - stale;
-  const isAdmin = session.role === 'Admin';
+  const isAdmin = session.role === 'Admin' || session.role === 'SuperAdmin';
   const activeAlerts = useMemo(() => alerts.filter((a) => !a.resolvedAt).sort((a, b) => a.autonomyMinutes - b.autonomyMinutes), [alerts]);
   const notif = useAlertNotifications(activeAlerts, fleet.snapshot !== null);
   const plateOf = (id: string) => vehicles.find((v) => v.id === id)?.plate ?? 'Vehículo';
