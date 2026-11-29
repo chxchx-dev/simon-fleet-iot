@@ -1,9 +1,9 @@
 using Simon.Fleet.Domain;
 namespace Simon.Fleet.Application;
-public enum IngestStatus { Accepted, Duplicate, Invalid, UnknownDevice }
+public enum IngestStatus { Accepted, Duplicate, Invalid, UnknownDevice, Halted }
 public enum AlertChange { None, Created, Updated, Resolved }
 /// <param name="Late">Reading older than (or equal to) the newest stored one: persisted for history, state untouched.</param>
-public sealed record IngestOutcome(IngestStatus Status, Guid? VehicleId = null, AlertChange Alert = AlertChange.None, bool Late = false, string? Reason = null);
+public sealed record IngestOutcome(IngestStatus Status, Guid? VehicleId = null, AlertChange Alert = AlertChange.None, bool Late = false, string? Reason = null, string? Plate = null);
 /// <summary>Ingestion use case: validate, deduplicate, persist, predict autonomy and apply the alert lifecycle.</summary>
 public sealed class TelemetryIngestionService(IIngestionGateway gateway, IFuelPrediction prediction, TimeProvider clock) {
     public async Task<IngestOutcome> Ingest(IngestRequest r, CancellationToken ct) {
@@ -14,6 +14,8 @@ public sealed class TelemetryIngestionService(IIngestionGateway gateway, IFuelPr
         if (r.FuelLiters > vehicle.TankCapacity) return new(IngestStatus.Invalid, vehicle.Id, Reason: "fuel-exceeds-tank-capacity");
         return await gateway.InTransaction(vehicle.Id, async tx => {
             if (await tx.EventExists(r.EventId, ct)) return new IngestOutcome(IngestStatus.Duplicate, vehicle.Id);
+            // An open incident halts the vehicle: nothing is persisted until an admin resolves it, so position and speed stay frozen.
+            if (await tx.HasActiveIncident(vehicle.Id, ct)) return new IngestOutcome(IngestStatus.Halted, vehicle.Id, Reason: "vehicle-halted");
             var recent = await tx.LatestReadings(vehicle.Id, FuelPrediction.MaxSamples, ct);
             var current = new TelemetryRecord { Id = r.EventId, VehicleId = vehicle.Id, RecordedAt = r.RecordedAt.ToUniversalTime(), Latitude = r.Latitude, Longitude = r.Longitude, Speed = r.Speed, FuelLiters = r.FuelLiters, Temperature = r.Temperature };
             tx.AddReading(current);
@@ -37,7 +39,7 @@ public sealed class TelemetryIngestionService(IIngestionGateway gateway, IFuelPr
                     active!.ResolvedAt = now < active.CreatedAt ? active.CreatedAt : now; change = AlertChange.Resolved; break;
             }
             await tx.Commit(ct);
-            return new IngestOutcome(IngestStatus.Accepted, vehicle.Id, change);
+            return new IngestOutcome(IngestStatus.Accepted, vehicle.Id, change, Plate: vehicle.Plate);
         }, ct);
     }
 }
