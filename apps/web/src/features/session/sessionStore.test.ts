@@ -13,6 +13,10 @@ describe('parseSession', () => {
   it.each([null, '', 'not json', '{"token":"t","userId":"u","role":"Root"}', '{"userId":"u","role":"Admin"}'])('rejects %s', raw => {
     expect(parseSession(raw)).toBeNull();
   });
+  it('restores a SuperAdmin session after a reload', () => {
+    const s = { token: 't', userId: 'u', role: 'SuperAdmin' };
+    expect(parseSession(JSON.stringify(s))).toEqual(s);
+  });
   it('drops unknown fields', () => {
     expect(parseSession('{"token":"t","userId":"u","role":"Admin","extra":1}')).toEqual({ token: 't', userId: 'u', role: 'Admin' });
   });
