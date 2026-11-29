@@ -4,6 +4,7 @@ export const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8080';
 
 export const ADMIN = { email: 'admin@demo.local', password: process.env.DEMO_ADMIN_PASSWORD ?? '' };
 export const OPERATOR = { email: 'operator@demo.local', password: process.env.DEMO_OPERATOR_PASSWORD ?? '' };
+export const SUPERADMIN = { email: 'super@demo.local', password: process.env.DEMO_SUPERADMIN_PASSWORD ?? '' };
 
 export async function login(page: Page, user: { email: string; password: string }) {
   await page.goto('/');
