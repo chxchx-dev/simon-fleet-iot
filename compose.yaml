@@ -47,6 +47,10 @@ services:
       API_URL: http://api:8080
       DEVICE_API_KEY: ${DEVICE_API_KEY}
       SCENARIO: ${SCENARIO:-low-fuel}
+      VEHICLES: ${VEHICLES:-8}
+      INTERVAL_SECONDS: ${INTERVAL_SECONDS:-3}
+      SEED: ${SEED:-42}
+      MOTION_SCALE: ${MOTION_SCALE:-8}
     depends_on: [api]
 volumes:
   pgdata:

@@ -1,19 +1,18 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { Alert, Session, Vehicle } from '@simon/contracts';
-import { useHistory } from './useHistory';
+import type { Alert, Vehicle } from '@simon/contracts';
+import type { HistoryState } from './useHistory';
 import { LineChart } from './LineChart';
 import { CheckCircle2, Clock, Cpu, Fuel, Gauge, MapPin, Thermometer, Timer, type LucideIcon } from 'lucide-react-native';
 import { ageSeconds, formatAge, formatFriendly, isStale } from '../lib/time';
 import { STALE_AFTER_SECONDS } from '../lib/config';
 import { radius, useTheme, type Palette } from '../theme';
 
-export function VehicleDetail({ session, vehicle, alerts, nowMs, refreshToken }: {
-  session: Session; vehicle: Vehicle; alerts: Alert[]; nowMs: number; refreshToken: number;
+export function VehicleDetail({ vehicle, alerts, nowMs, history }: {
+  vehicle: Vehicle; alerts: Alert[]; nowMs: number; history: HistoryState;
 }) {
   const { colors } = useTheme();
   const s = useMemo(() => makeStyles(colors), [colors]);
-  const history = useHistory(session, vehicle.id, refreshToken);
   const l = vehicle.latest;
   const stale = isStale(l?.recordedAt, nowMs, STALE_AFTER_SECONDS);
   const alert = alerts.find((a) => a.vehicleId === vehicle.id && !a.resolvedAt);

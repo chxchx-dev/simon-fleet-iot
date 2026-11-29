@@ -24,6 +24,10 @@ export const MAP_STYLE_URLS = {
 
 /** REST reconciliation interval; covers missed realtime events (no durable delivery). */
 export const SYNC_INTERVAL_MS = 5000;
+/** Poll period while the realtime link is up: realtime events already trigger refetches, so this only covers missed ones. */
+export const SYNC_IDLE_INTERVAL_MS = 30_000;
+/** After a realtime event, wait this long and refetch once: bursts (one event per vehicle reading) collapse into one request. */
+export const SYNC_EVENT_DEBOUNCE_MS = 1_500;
 
 /** Server limit for the history endpoint. */
 export const HISTORY_MAX_POINTS = 500;

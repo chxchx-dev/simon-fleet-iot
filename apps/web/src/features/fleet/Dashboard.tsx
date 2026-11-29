@@ -14,13 +14,24 @@ import { RoadsBackdrop } from '../brand/RoadsBackdrop';
 import { VehicleDetail } from './components/VehicleDetail';
 import { VehicleList } from './components/VehicleList';
 import { createFleetData } from './fleetData';
-import { alertedVehicles, canSeeAlerts, filterVehicles, sortByPriority, summarize, toVehicleViews, type StatusFilter } from './fleetView';
+import { alertedVehicles, canSeeAlerts, filterVehicles, holdTrack, NO_TRACK, sortByPriority, summarize, toVehicleViews, trackKey, type StatusFilter } from './fleetView';
 import { useAlertNotifications } from './useAlertNotifications';
 import { useFleetSync } from './useFleetSync';
 import { useVehicleHistory } from './useVehicleHistory';
 
 // MapLibre touches `window`; load it on the client only.
 const FleetMap = dynamic(() => import('./components/FleetMap'), { ssr: false, loading: () => <div className="map map--loading">Cargando mapa…</div> });
+
+const NO_READINGS: never[] = [];
+
+/** Scrolls so `el` starts right under the sticky top bar (its height varies when it wraps on narrow screens). */
+function scrollBelowTopBar(el: HTMLElement | null): void {
+  if (!el) return;
+  const bar = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0;
+  const top = el.getBoundingClientRect().top + window.scrollY - bar - 8;
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: Math.max(top, 0), behavior: smooth ? 'smooth' : 'auto' });
+}
 
 interface Props {
   session: Session;
@@ -36,7 +47,7 @@ export default function Dashboard({ session, onLogout }: Props) {
   const [rangeMinutes, setRangeMinutes] = useState(60);
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
-  const detailRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLElement>(null);
 
   const isAdmin = canSeeAlerts(session.role);
   const vehicles = useMemo(
@@ -49,10 +60,21 @@ export default function Dashboard({ session, onLogout }: Props) {
   const notifications = useAlertNotifications(alerted, sync.snapshot !== null);
   const selected = vehicles.find(v => v.id === selectedId) ?? null;
   const history = useVehicleHistory(data, selected?.id ?? null, rangeMinutes, selected?.latest?.recordedAt ?? null);
-  // Selecting from the list/map/alerts must visibly lead somewhere: bring the detail into view.
+  // Same readings as the charts (no extra request). The path is a history snapshot: built once per
+  // vehicle + range (from network data when it arrives) and not redrawn on every new reading;
+  // the marker carries the live position. Readings of a previous vehicle/range are never used.
+  const selectedKey = selected ? trackKey(selected.id, rangeMinutes) : null;
+  const ownReadings = history.key === selectedKey ? history.readings : NO_READINGS;
+  const [heldTrack, setHeldTrack] = useState(NO_TRACK);
+  const nextTrack = holdTrack(heldTrack, selectedKey, selected?.id ?? null, ownReadings, history.key === selectedKey && history.source === 'network');
+  if (nextTrack !== heldTrack) setHeldTrack(nextTrack); // adjust state during render (React pattern), no effect round-trip
+  const track = nextTrack.track;
+  const trackCachedAt = !nextTrack.complete && history.key === selectedKey && history.source === 'cache' ? history.cachedAt : null;
+  // Selecting from the list/map/alerts must visibly lead somewhere: bring the map (top) into view,
+  // with the detail right below it; scrolling to the detail would push the map off screen.
   const hadSelection = useRef(false);
   useEffect(() => {
-    if (selectedId) { hadSelection.current = true; detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (selectedId) { hadSelection.current = true; scrollBelowTopBar(mapRef.current); }
     else if (hadSelection.current) { hadSelection.current = false; window.scrollTo({ top: 0, behavior: 'smooth' }); }
   }, [selectedId]);
   const serverTime = sync.snapshot?.serverTime;
@@ -127,13 +149,13 @@ export default function Dashboard({ session, onLogout }: Props) {
           </section>
           </div>
 
-          <section className="panel" aria-labelledby="map-title">
+          <section ref={mapRef} className="panel map-panel" aria-labelledby="map-title">
             <h2 id="map-title">Ubicación de flota</h2>
-            <FleetMap vehicles={vehicles} selectedId={selectedId} onSelect={setSelectedId} />
-            <MapLegend showAlerts={isAdmin} />
+            <FleetMap vehicles={vehicles} selectedId={selectedId} onSelect={setSelectedId} track={track} trackCachedAt={trackCachedAt} />
+            <MapLegend showAlerts={isAdmin} showTrack={track.start !== null} />
             <p className="muted small">Posiciones de la última lectura conocida. El mapa base requiere conexión.</p>
           </section>
-          <div ref={detailRef} className="detail-anchor">
+          <div className="detail-anchor">
             {selected
               ? <VehicleDetail vehicle={selected} history={history} rangeMinutes={rangeMinutes} onRangeChange={setRangeMinutes} staleAfterSeconds={STALE_AFTER_SECONDS} onClose={() => setSelectedId(null)} />
               : <section className="panel empty"><p><strong>Ningún vehículo seleccionado.</strong></p><p className="muted">Elige uno en la lista, en el mapa o desde las alertas para ver sus lecturas y su histórico de velocidad y combustible.</p></section>}
