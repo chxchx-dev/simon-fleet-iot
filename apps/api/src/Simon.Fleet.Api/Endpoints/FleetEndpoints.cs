@@ -1,4 +1,5 @@
 using Simon.Fleet.Application;
+using Simon.Fleet.Domain;
 using Simon.Fleet.Infrastructure;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -18,7 +19,7 @@ public static class FleetEndpoints {
             return Results.Ok(new Session(jwt.Issue(user), user.Id.ToString(), user.Role));
         }).RequireRateLimiting(RateLimiting.LoginPolicy);
         api.MapGet("/auth/me", (ClaimsPrincipal user) => Results.Ok(new { userId = user.FindFirstValue(ClaimTypes.NameIdentifier), role = user.FindFirstValue(ClaimTypes.Role) })).RequireAuthorization();
-        api.MapGet("/fleet/snapshot", async (ClaimsPrincipal user, FleetQueryService svc, CancellationToken ct) => Results.Ok(await svc.Snapshot(user.IsInRole("Admin"), ct))).RequireAuthorization();
+        api.MapGet("/fleet/snapshot", async (ClaimsPrincipal user, FleetQueryService svc, CancellationToken ct) => Results.Ok(await svc.Snapshot(Roles.CanSeeAlerts(user.FindFirstValue(ClaimTypes.Role)), ct))).RequireAuthorization();
         // Optional from/to (ISO-8601 UTC) and limit (1..500, default 200). Unparseable values yield 400 from model binding.
         api.MapGet("/vehicles/{id:guid}/telemetry", async (Guid id, DateTimeOffset? from, DateTimeOffset? to, int? limit, FleetQueryService svc, CancellationToken ct) => {
             var result = await svc.History(id, from, to, limit, ct);
@@ -28,7 +29,7 @@ public static class FleetEndpoints {
                 _ => Results.BadRequest(new { error = result.Error })
             };
         }).RequireAuthorization();
-        api.MapGet("/alerts", async (FleetQueryService svc, CancellationToken ct) => Results.Ok(await svc.ActiveAlerts(ct))).RequireAuthorization(p => p.RequireRole("Admin"));
+        api.MapGet("/alerts", async (FleetQueryService svc, CancellationToken ct) => Results.Ok(await svc.ActiveAlerts(ct))).RequireAuthorization(p => p.RequireRole(Roles.Admin, Roles.SuperAdmin));
         api.MapPost("/telemetry", async (IngestRequest request, HttpRequest http, TelemetryIngestionService ingestion, FleetNotifier notifier, CancellationToken ct) => {
             var supplied = http.Headers["X-Device-Key"].ToString();
             if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(supplied)), SHA256.HashData(Encoding.UTF8.GetBytes(deviceKey)))) return Results.Unauthorized();
