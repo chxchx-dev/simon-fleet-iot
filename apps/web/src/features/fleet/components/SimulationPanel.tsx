@@ -22,7 +22,7 @@ interface Props {
   onUnauthorized(): void;
 }
 
-const ICON: Record<SimAction, LucideIcon> = { 'low-fuel': Fuel, refuel: Fuel, accident: Siren, 'clear-accident': ShieldCheck };
+const ICON: Record<SimAction, LucideIcon> = { 'low-fuel': Fuel, 'set-fuel': Fuel, refuel: Fuel, accident: Siren, 'clear-accident': ShieldCheck };
 
 /**
  * Test-only controls, mounted for the SuperAdmin role only. Every command goes to the API,
@@ -32,6 +32,7 @@ export function SimulationPanel({ session, vehicles, selectedId, online, onAppli
   const api = useMemo(() => createApi(API_BASE_URL, session.token), [session.token]);
   const [pickedId, setPickedId] = useState('');
   const [autonomy, setAutonomy] = useState(String(AUTONOMY_DEFAULT));
+  const [liters, setLiters] = useState('5');
   const [request, setRequest] = useState<SimRequestState>(SIM_IDLE);
   const sending = useRef(false);
   const alive = useRef(true);
@@ -39,7 +40,8 @@ export function SimulationPanel({ session, vehicles, selectedId, online, onAppli
   const pickerId = useId();
   const autonomyId = useId();
   const hintId = useId();
-  const ids = { picker: pickerId, autonomy: autonomyId, hint: hintId };
+  const litersId = useId();
+  const ids = { liters: litersId, picker: pickerId, autonomy: autonomyId, hint: hintId };
 
   const target = vehicles.find(v => v.id === (selectedId ?? pickedId)) ?? null;
   const busy = request.phase === 'sending';
@@ -49,15 +51,17 @@ export function SimulationPanel({ session, vehicles, selectedId, online, onAppli
     if (!target || sending.current || !online) return;
     sending.current = true;
     const minutes = clampAutonomy(Number(autonomy));
+    const litres = Math.max(0, Number(liters) || 0);
     if (action === 'low-fuel') setAutonomy(String(minutes));
     setRequest({ phase: 'sending', action, plate: target.plate });
     try {
       if (action === 'low-fuel') await api.sim.lowFuel(target.id, minutes);
+      else if (action === 'set-fuel') await api.sim.setFuel(target.id, litres);
       else if (action === 'refuel') await api.sim.refuel(target.id);
       else if (action === 'accident') await api.sim.accident(target.id);
       else await api.sim.clearAccident(target.id);
       if (!alive.current) return;
-      setRequest({ phase: 'ok', action, plate: target.plate, message: simSuccessMessage(action, target.plate, minutes) });
+      setRequest({ phase: 'ok', action, plate: target.plate, message: simSuccessMessage(action, target.plate, minutes, litres) });
       onApplied();
     } catch (error) {
       if (!alive.current) return;
@@ -115,6 +119,13 @@ export function SimulationPanel({ session, vehicles, selectedId, online, onAppli
               onBlur={() => setAutonomy(String(clampAutonomy(Number(autonomy))))} />
           </label>
           {button('low-fuel')}
+        </div>
+        <div className="sim__fuel">
+          <label htmlFor={ids.liters} className="sim__field">
+            <span>Litros en el tanque</span>
+            <input id={ids.liters} type="number" inputMode="decimal" min={0} step={0.5} value={liters} disabled={busy} onChange={e => setLiters(e.target.value)} />
+          </label>
+          {button('set-fuel')}
         </div>
         {button('refuel')}
         {button('accident', 'sim__btn--danger')}

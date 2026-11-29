@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@simon/api-client';
 import type { Telemetry } from '@simon/contracts';
 import type { FleetData } from './fleetData';
-import { trackKey } from './fleetView';
 
 export interface VehicleHistory {
   /** `${vehicleId}:${rangeMinutes}` the readings belong to; '' when nothing is loaded. */
@@ -30,7 +29,7 @@ export function useVehicleHistory(data: FleetData, vehicleId: string | null, ran
     if (!vehicleId) { shownKey.current = ''; setState(EMPTY); return; }
     let active = true;
     const range = { minutes: rangeMinutes };
-    const key = trackKey(vehicleId, rangeMinutes);
+    const key = `${vehicleId}:${rangeMinutes}`;
     if (shownKey.current !== key) {
       shownKey.current = key;
       const cached = data.cachedHistory(vehicleId, range);

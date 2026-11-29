@@ -7,7 +7,7 @@ export interface ViewBounds { west: number; south: number; east: number; north: 
 /** Share of the view, on each side, that counts as "near the edge" when following a vehicle. */
 export const FOLLOW_EDGE_RATIO = 0.2;
 
-/** Bounds of a react-native-maps region (center plus full deltas). */
+/** Bounds of a map region (center plus full deltas). */
 export function regionBounds(r: { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number }): ViewBounds {
   return {
     west: r.longitude - r.longitudeDelta / 2, east: r.longitude + r.longitudeDelta / 2,

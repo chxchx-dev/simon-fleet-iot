@@ -3,10 +3,11 @@ import type { Role } from '@simon/contracts';
 
 // Pure logic for the test-only simulation panel: no React, no I/O.
 
-export type SimAction = 'low-fuel' | 'refuel' | 'accident' | 'clear-accident';
+export type SimAction = 'low-fuel' | 'set-fuel' | 'refuel' | 'accident' | 'clear-accident';
 
 export const SIM_ACTION_LABEL: Record<SimAction, string> = {
   'low-fuel': 'Combustible bajo',
+  'set-fuel': 'Bajar litros',
   refuel: 'Recargar',
   accident: 'Accidente',
   'clear-accident': 'Resolver accidente',
@@ -33,9 +34,10 @@ export type SimRequestState =
 
 export const SIM_IDLE: SimRequestState = { phase: 'idle' };
 
-export function simSuccessMessage(action: SimAction, plate: string, autonomyMinutes?: number): string {
+export function simSuccessMessage(action: SimAction, plate: string, autonomyMinutes?: number, liters?: number): string {
   switch (action) {
     case 'low-fuel': return `${plate}: combustible bajo simulado (autonomía objetivo ${autonomyMinutes ?? AUTONOMY_DEFAULT} min).`;
+    case 'set-fuel': return `${plate}: tanque fijado en ${liters ?? 0} L.`;
     case 'refuel': return `${plate}: tanque recargado al 90 %.`;
     case 'accident': return `${plate}: accidente registrado (velocidad 0 km/h).`;
     case 'clear-accident': return `${plate}: accidente resuelto.`;
@@ -54,6 +56,7 @@ export function simErrorMessage(action: SimAction, error: unknown): string {
     case 404:
       return 'Simulación no disponible en este servidor o para esta cuenta (o el vehículo ya no existe).';
     case 400:
+      if (error.code?.startsWith('liters')) return 'Los litros deben estar entre 0 y la capacidad del tanque.';
       if (error.code?.startsWith('autonomyMinutes')) return `La autonomía objetivo debe estar entre ${AUTONOMY_MIN} y ${AUTONOMY_MAX} min.`;
       return `Petición rechazada por el servidor${error.code ? ` (${error.code})` : ''}.`;
     case 401:

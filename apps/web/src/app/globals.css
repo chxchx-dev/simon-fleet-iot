@@ -223,7 +223,6 @@ main .detail { border-top: 1px solid var(--border); padding-top: 20px; }
 .map { height: clamp(260px, 40vh, 480px); border-radius: 16px; overflow: hidden; background: var(--map-bg); border: 1px solid var(--border); }
 .map--loading { display: grid; place-items: center; color: var(--muted); }
 .map-note { position: absolute; inset: auto 12px 12px 12px; background: var(--surface); border: 1px solid var(--stale); padding: 8px 12px; border-radius: 10px; margin: 0; }
-.map-note--track { inset: 12px auto auto 12px; max-width: calc(100% - 72px); font-size: 13px; border-left-width: 4px; }
 .map-follow { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 .marker, .marker:hover, .marker[aria-pressed='true'] { min-height: 0; padding: 2px 9px; border-radius: 999px; font: 700 12px system-ui, sans-serif; border: 2px solid var(--bg); color: var(--marker-text); background: var(--ok); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); cursor: pointer; }
 .marker:hover { filter: brightness(1.12); }
@@ -275,7 +274,6 @@ main .detail { border-top: 1px solid var(--border); padding-top: 20px; }
 .banner__text { flex: 1 1 260px; }
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; padding: 0; font-size: 13px; color: var(--muted); }
 .legend__dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--ok); }
-.legend__track { display: inline-flex; align-items: center; gap: 6px; } .legend__track svg { color: var(--accent); }
 .legend__dot--stale { background: var(--stale); } .legend__dot--alert { background: var(--alert); } .legend__dot--no-data { background: var(--none); } .legend__dot--accident { background: var(--accident); }
 .detail-anchor { scroll-margin-top: 16px; display: grid; }
 .detail__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

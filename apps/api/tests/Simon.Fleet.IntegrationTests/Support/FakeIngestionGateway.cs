@@ -15,6 +15,7 @@ public sealed class FakeIngestionGateway : IIngestionGateway {
         public Task<bool> EventExists(Guid eventId, CancellationToken ct) { lock (g.gate) return Task.FromResult(g.Readings.Any(r => r.Id == eventId)); }
         public Task<IReadOnlyList<TelemetryRecord>> LatestReadings(Guid vehicleId, int max, CancellationToken ct) { lock (g.gate) return Task.FromResult<IReadOnlyList<TelemetryRecord>>(g.Readings.OrderByDescending(r => r.RecordedAt).Take(max).ToList()); }
         public Task<FuelAlert?> ActiveAlert(Guid vehicleId, CancellationToken ct) { lock (g.gate) return Task.FromResult(g.Alerts.SingleOrDefault(a => a.ResolvedAt is null)); }
+        public Task<bool> HasActiveIncident(Guid vehicleId, CancellationToken ct) => Task.FromResult(false);
         public void AddReading(TelemetryRecord reading) => readings.Add(reading);
         public void AddAlert(FuelAlert alert) => alerts.Add(alert);
         public Task Commit(CancellationToken ct) { lock (g.gate) { g.Readings.AddRange(readings); g.Alerts.AddRange(alerts); } return Task.CompletedTask; }
