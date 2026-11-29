@@ -6,9 +6,15 @@ public interface IUserStore { Task<User?> FindUser(string email, CancellationTok
 public interface IFleetQueries {
     Task<IReadOnlyList<(Vehicle Vehicle, TelemetryRecord? Latest)>> VehiclesWithLatest(CancellationToken ct);
     Task<IReadOnlyList<FuelAlert>> ActiveAlerts(CancellationToken ct);
+    Task<IReadOnlyList<Incident>> ActiveIncidents(CancellationToken ct);
     Task<bool> VehicleExists(Guid vehicleId, CancellationToken ct);
     /// <summary>Newest <paramref name="limit"/> readings in range, returned in chronological order.</summary>
     Task<IReadOnlyList<TelemetryRecord>> History(Guid vehicleId, DateTimeOffset? from, DateTimeOffset? to, int limit, CancellationToken ct);
+}
+/// <summary>Write side of incidents. Each call persists and returns whether state changed (false = already in that state).</summary>
+public interface IIncidentStore {
+    Task<bool> Open(Guid vehicleId, string kind, DateTimeOffset now, CancellationToken ct);
+    Task<bool> Resolve(Guid vehicleId, string kind, DateTimeOffset now, CancellationToken ct);
 }
 /// <summary>Write side of ingestion. <see cref="InTransaction"/> serialises work per vehicle (lock + DB transaction).</summary>
 public interface IIngestionGateway {
