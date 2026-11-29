@@ -1,11 +1,12 @@
-import type { Alert, Role, Snapshot, Telemetry, Vehicle } from '@simon/contracts';
+import type { Alert, Incident, Role, Snapshot, Telemetry, Vehicle } from '@simon/contracts';
 import { ageSeconds, isStale } from '../../lib/time';
 
 // Pure presentation logic: no React, no I/O. Components only render its output.
 
-export type VehicleStatus = 'alert' | 'stale' | 'ok' | 'no-data';
+export type VehicleStatus = 'accident' | 'alert' | 'stale' | 'ok' | 'no-data';
 
 export const STATUS_LABEL: Record<VehicleStatus, string> = {
+  accident: 'Accidente',
   alert: 'Alerta de combustible',
   stale: 'Dato obsoleto',
   ok: 'Reportando',
@@ -30,9 +31,12 @@ export interface VehicleView {
   status: VehicleStatus;
   /** Only ever set for admins. */
   alert: Alert | null;
+  /** Open accident; only ever set for admins. */
+  incident: Incident | null;
 }
 
-export const canSeeAlerts = (role: Role) => role === 'Admin';
+/** Admin and SuperAdmin see alerts, incidents and real ids; operators never do. */
+export const canSeeAlerts = (role: Role) => role === 'Admin' || role === 'SuperAdmin';
 
 /**
  * Alerts are already omitted by the API for operators; the role check here is a
@@ -43,19 +47,30 @@ export function visibleAlerts(snapshot: Snapshot | null, role: Role): Alert[] {
   return snapshot.alerts.filter(a => a.resolvedAt === null);
 }
 
+/**
+ * Open incidents (accidents), same double guard as alerts. A snapshot cached before
+ * incidents existed has no `incidents` field: treated as none.
+ */
+export function visibleIncidents(snapshot: Snapshot | null, role: Role): Incident[] {
+  if (!snapshot || !canSeeAlerts(role)) return [];
+  return (snapshot.incidents ?? []).filter(i => i.resolvedAt === null);
+}
+
 export function toVehicleViews(snapshot: Snapshot | null, role: Role, ctx: FreshnessContext): VehicleView[] {
   if (!snapshot) return [];
   const alerts = new Map(visibleAlerts(snapshot, role).map(a => [a.vehicleId, a]));
+  const incidents = new Map(visibleIncidents(snapshot, role).map(i => [i.vehicleId, i]));
   return snapshot.vehicles
-    .map(v => toVehicleView(v, alerts.get(v.id) ?? null, ctx))
+    .map(v => toVehicleView(v, alerts.get(v.id) ?? null, incidents.get(v.id) ?? null, ctx))
     .sort((a, b) => a.plate.localeCompare(b.plate));
 }
 
-function toVehicleView(v: Vehicle, alert: Alert | null, ctx: FreshnessContext): VehicleView {
+function toVehicleView(v: Vehicle, alert: Alert | null, incident: Incident | null, ctx: FreshnessContext): VehicleView {
   const age = v.latest ? ageSeconds(v.latest.recordedAt, ctx.nowMs, ctx.clockOffsetMs) : null;
   const stale = v.latest ? isStale(age, ctx.staleAfterSeconds) : false;
-  const status: VehicleStatus = !v.latest ? 'no-data' : alert ? 'alert' : stale ? 'stale' : 'ok';
-  return { id: v.id, plate: v.plate, deviceId: v.deviceId, latest: v.latest, ageSeconds: age, stale, status, alert };
+  // An accident outranks everything, even a vehicle without telemetry: it is the most urgent state.
+  const status: VehicleStatus = incident ? 'accident' : !v.latest ? 'no-data' : alert ? 'alert' : stale ? 'stale' : 'ok';
+  return { id: v.id, plate: v.plate, deviceId: v.deviceId, latest: v.latest, ageSeconds: age, stale, status, alert, incident };
 }
 
 export interface FleetSummary {
@@ -63,6 +78,8 @@ export interface FleetSummary {
   reporting: number;
   stale: number;
   alerts: number;
+  /** Vehicles with an open accident (always 0 for operators). */
+  accidents: number;
 }
 
 export function summarize(views: VehicleView[]): FleetSummary {
@@ -71,6 +88,7 @@ export function summarize(views: VehicleView[]): FleetSummary {
     reporting: views.filter(v => v.latest && !v.stale).length,
     stale: views.filter(v => v.stale).length,
     alerts: views.filter(v => v.alert).length,
+    accidents: views.filter(v => v.incident).length,
   };
 }
 
@@ -106,8 +124,17 @@ export function alertedVehicles(views: VehicleView[]): AlertedVehicle[] {
     .sort((a, b) => a.alert.autonomyMinutes - b.alert.autonomyMinutes);
 }
 
+export type AccidentVehicle = VehicleView & { incident: Incident };
+
+/** Vehicles with an open accident, oldest first (longest waiting for attention). */
+export function accidentVehicles(views: VehicleView[]): AccidentVehicle[] {
+  return views
+    .filter((v): v is AccidentVehicle => v.incident !== null)
+    .sort((a, b) => Date.parse(a.incident.createdAt) - Date.parse(b.incident.createdAt) || a.plate.localeCompare(b.plate));
+}
+
 /** Most urgent first, so a problem is never buried below healthy vehicles. */
-const STATUS_PRIORITY: Record<VehicleStatus, number> = { alert: 0, stale: 1, 'no-data': 2, ok: 3 };
+const STATUS_PRIORITY: Record<VehicleStatus, number> = { accident: 0, alert: 1, stale: 2, 'no-data': 3, ok: 4 };
 
 export function sortByPriority(views: VehicleView[]): VehicleView[] {
   return [...views].sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status] || a.plate.localeCompare(b.plate));

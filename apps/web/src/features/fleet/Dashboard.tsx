@@ -13,8 +13,10 @@ import { TopBar } from './components/TopBar';
 import { RoadsBackdrop } from '../brand/RoadsBackdrop';
 import { VehicleDetail } from './components/VehicleDetail';
 import { VehicleList } from './components/VehicleList';
+import { SimulationPanel } from './components/SimulationPanel';
 import { createFleetData } from './fleetData';
-import { alertedVehicles, canSeeAlerts, filterVehicles, holdTrack, NO_TRACK, sortByPriority, summarize, toVehicleViews, trackKey, type StatusFilter } from './fleetView';
+import { accidentVehicles, alertedVehicles, canSeeAlerts, filterVehicles, holdTrack, NO_TRACK, sortByPriority, summarize, toVehicleViews, trackKey, type StatusFilter } from './fleetView';
+import { canSimulate } from './simulation';
 import { useAlertNotifications } from './useAlertNotifications';
 import { useFleetSync } from './useFleetSync';
 import { useVehicleHistory } from './useVehicleHistory';
@@ -57,7 +59,8 @@ export default function Dashboard({ session, onLogout }: Props) {
   const summary = summarize(vehicles);
   const listed = useMemo(() => filterVehicles(sortByPriority(vehicles), filter, query), [vehicles, filter, query]);
   const alerted = isAdmin ? alertedVehicles(vehicles) : [];
-  const notifications = useAlertNotifications(alerted, sync.snapshot !== null);
+  const accidents = isAdmin ? accidentVehicles(vehicles) : [];
+  const notifications = useAlertNotifications(alerted, accidents, sync.snapshot !== null);
   const selected = vehicles.find(v => v.id === selectedId) ?? null;
   const history = useVehicleHistory(data, selected?.id ?? null, rangeMinutes, selected?.latest?.recordedAt ?? null);
   // Same readings as the charts (no extra request). The path is a history snapshot: built once per
@@ -83,7 +86,7 @@ export default function Dashboard({ session, onLogout }: Props) {
   return (
     <div className="shell">
       <a className="skip" href="#contenido">Saltar al contenido</a>
-      <TopBar role={session.role} status={sync.status} alerted={alerted} unread={notifications.unread}
+      <TopBar role={session.role} status={sync.status} alerted={alerted} accidents={accidents} unread={notifications.unread}
         onBellOpen={notifications.markSeen} onSelectAlert={setSelectedId} onLogout={() => onLogout()} />
       {notifications.toast && (
         <div className="toast" role="status">
@@ -146,6 +149,13 @@ export default function Dashboard({ session, onLogout }: Props) {
                 <span className="kpi__hint">autonomía estimada menor a 60 min</span>
               </article>
             )}
+            {isAdmin && (
+              <article className="kpi kpi--accident">
+                <small>Accidentes abiertos</small>
+                <strong>{summary.accidents}</strong>
+                <span className="kpi__hint">reportados y sin resolver</span>
+              </article>
+            )}
           </section>
           </div>
 
@@ -160,6 +170,10 @@ export default function Dashboard({ session, onLogout }: Props) {
               ? <VehicleDetail vehicle={selected} history={history} rangeMinutes={rangeMinutes} onRangeChange={setRangeMinutes} staleAfterSeconds={STALE_AFTER_SECONDS} onClose={() => setSelectedId(null)} />
               : <section className="panel empty"><p><strong>Ningún vehículo seleccionado.</strong></p><p className="muted">Elige uno en la lista, en el mapa o desde las alertas para ver sus lecturas y su histórico de velocidad y combustible.</p></section>}
           </div>
+          {canSimulate(session.role) && (
+            <SimulationPanel session={session} vehicles={vehicles} selectedId={selectedId} online={sync.status !== 'offline'}
+              onApplied={() => void sync.refresh()} onUnauthorized={handleUnauthorized} />
+          )}
         </main>
 
       </div>

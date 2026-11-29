@@ -1,6 +1,6 @@
 'use client';
 import { useMemo } from 'react';
-import { ArrowLeft, CheckCircle2, Clock, Cpu, Fuel, Gauge, MapPin, Thermometer, Timer, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, Cpu, Fuel, Gauge, MapPin, Siren, Thermometer, Timer, type LucideIcon } from 'lucide-react';
 import { HISTORY_MAX_POINTS } from '../../../lib/config';
 import { formatAge, formatFriendly, formatLocal, formatUtc } from '../../../lib/time';
 import { toChartPoints, type VehicleView } from '../fleetView';
@@ -40,6 +40,12 @@ export function VehicleDetail({ vehicle: v, history, rangeMinutes, onRangeChange
         </div>
       </header>
 
+      {v.incident && (
+        <p className="callout callout--accident" role="status">
+          <Siren size={18} aria-hidden="true" />
+          <span><strong>Accidente reportado</strong> <time dateTime={v.incident.createdAt} title={formatUtc(v.incident.createdAt)}>{formatFriendly(v.incident.createdAt)}</time>. Requiere atención hasta que se resuelva.</span>
+        </p>
+      )}
       {l ? (
         <>
           {v.alert ? (
@@ -52,7 +58,7 @@ export function VehicleDetail({ vehicle: v, history, rangeMinutes, onRangeChange
               <Clock size={18} aria-hidden="true" />
               <span><strong>Sin reportar hace {formatAge(v.ageSeconds).replace('hace ', '')}.</strong> Los valores mostrados pueden no reflejar el estado actual (límite: {staleAfterSeconds} s).</span>
             </p>
-          ) : (
+          ) : v.incident ? null : (
             <p className="callout callout--ok">
               <CheckCircle2 size={18} aria-hidden="true" />
               <span><strong>Operando con normalidad.</strong> Reportó {formatAge(v.ageSeconds)}.</span>

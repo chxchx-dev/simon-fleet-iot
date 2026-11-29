@@ -6,21 +6,23 @@ import { NotificationsMenu } from './NotificationsMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { BrandLogo } from '../../brand/BrandLogo';
 import type { ConnectionStatus } from '../connection';
-import type { AlertedVehicle } from '../fleetView';
+import { canSeeAlerts, type AccidentVehicle, type AlertedVehicle } from '../fleetView';
 
-const ROLE_LABEL: Record<Role, string> = { Admin: 'Administrador', Operator: 'Operador' };
+export const ROLE_LABEL: Record<Role, string> = { Admin: 'Administrador', SuperAdmin: 'Super administrador', Operator: 'Operador' };
 
 interface Props {
   role: Role;
   status: ConnectionStatus;
   alerted: AlertedVehicle[];
+  accidents: AccidentVehicle[];
   unread: number;
   onBellOpen(): void;
   onSelectAlert(id: string): void;
   onLogout(): void;
 }
 
-export function TopBar({ role, status, alerted, unread, onBellOpen, onSelectAlert, onLogout }: Props) {
+export function TopBar({ role, status, alerted, accidents, unread, onBellOpen, onSelectAlert, onLogout }: Props) {
+  const roleLabel = ROLE_LABEL[role] ?? String(role ?? '');
   return (
     <header className="topbar">
       <div className="topbar__brand">
@@ -33,11 +35,11 @@ export function TopBar({ role, status, alerted, unread, onBellOpen, onSelectAler
       <div className="topbar__actions">
         <ConnectionBadge status={status} />
         <ThemeToggle />
-        {role === 'Admin' && <NotificationsMenu alerted={alerted} unread={unread} onOpen={onBellOpen} onSelect={onSelectAlert} />}
+        {canSeeAlerts(role) && <NotificationsMenu alerted={alerted} accidents={accidents} unread={unread} onOpen={onBellOpen} onSelect={onSelectAlert} />}
         <div className="topbar__user">
-          <span className="avatar" aria-hidden="true">{ROLE_LABEL[role].charAt(0)}</span>
+          <span className="avatar" aria-hidden="true">{roleLabel.charAt(0)}</span>
           <div className="topbar__who">
-            <strong>{ROLE_LABEL[role]}</strong>
+            <strong>{roleLabel}</strong>
             <small>Sesión activa</small>
           </div>
         </div>
