@@ -23,6 +23,7 @@ public class ManualJwtTests {
     [Fact] public void HandForgedGoodTokenIsAccepted() => Assert.NotNull(jwt.Validate(Good())); // validates the TokenForge helper itself
 
     // ---- time claims
+    [Fact] public void SuperAdminRoleIsAccepted() { var r = jwt.Validate(jwt.Issue(new User { Id = Guid.NewGuid(), Role = "SuperAdmin" })); Assert.NotNull(r); Assert.True(r!.Principal.IsInRole("SuperAdmin")); Assert.False(r.Principal.IsInRole("Admin")); }
     [Fact] public void ExpiredAtExactExpiryIsRejected() { var t = jwt.Issue(new User { Id = Guid.NewGuid(), Role = "Admin" }); clock.Advance(TimeSpan.FromHours(1)); Assert.Null(jwt.Validate(t)); }
     [Fact] public void ValidOneSecondBeforeExpiry() { var t = jwt.Issue(new User { Id = Guid.NewGuid(), Role = "Admin" }); clock.Advance(TimeSpan.FromSeconds(3599)); Assert.NotNull(jwt.Validate(t)); }
     [Fact] public void ExpInThePastIsRejected() => Assert.Null(jwt.Validate(Make(GoodHeader, Payload(clock.Now, exp: clock.Now.ToUnixTimeSeconds() - 1))));
@@ -77,7 +78,7 @@ public class ManualJwtTests {
     // ---- claims
     [Fact] public void WrongIssuerIsRejected() => Assert.Null(jwt.Validate(Make(GoodHeader, Payload(clock.Now, iss: "evil"))));
     [Fact] public void WrongAudienceIsRejected() => Assert.Null(jwt.Validate(Make(GoodHeader, Payload(clock.Now, aud: "other"))));
-    [Theory][InlineData("SuperAdmin")][InlineData("admin")][InlineData("")][InlineData("Admin,Operator")]
+    [Theory][InlineData("superadmin")][InlineData("Root")][InlineData("admin")][InlineData("")][InlineData("Admin,Operator")]
     public void InvalidRoleIsRejected(string role) => Assert.Null(jwt.Validate(Make(GoodHeader, Payload(clock.Now, role: role))));
     [Theory][InlineData("not-a-guid")][InlineData("")][InlineData("00000000-0000-0000-0000-000000000000")][InlineData("1")]
     public void InvalidSubjectIsRejected(string sub) => Assert.Null(jwt.Validate(Make(GoodHeader, Payload(clock.Now, sub: sub))));

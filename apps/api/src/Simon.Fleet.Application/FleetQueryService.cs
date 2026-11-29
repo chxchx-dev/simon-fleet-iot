@@ -8,7 +8,8 @@ public sealed class FleetQueryService(IFleetQueries queries, TimeProvider clock)
         var vehicles = await queries.VehiclesWithLatest(ct);
         var dtos = vehicles.Select(x => new VehicleDto(x.Vehicle.Id, x.Vehicle.Plate, admin ? x.Vehicle.DeviceSerial : Privacy.Mask(x.Vehicle.DeviceSerial), x.Latest?.ToDto())).ToList();
         var alerts = admin ? await ActiveAlerts(ct) : [];
-        return new(dtos, alerts, clock.GetUtcNow());
+        IReadOnlyList<IncidentDto> incidents = admin ? (await queries.ActiveIncidents(ct)).Select(i => i.ToDto()).ToList() : [];
+        return new(dtos, alerts, incidents, clock.GetUtcNow());
     }
     public async Task<IReadOnlyList<AlertDto>> ActiveAlerts(CancellationToken ct) => (await queries.ActiveAlerts(ct)).Select(a => a.ToDto()).ToList();
     public async Task<QueryResult<IReadOnlyList<TelemetryDto>>> History(Guid vehicleId, DateTimeOffset? from, DateTimeOffset? to, int? limit, CancellationToken ct) {

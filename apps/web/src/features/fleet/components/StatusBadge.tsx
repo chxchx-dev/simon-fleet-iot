@@ -1,8 +1,8 @@
-import { AlertTriangle, CheckCircle2, Circle, Clock, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Circle, Clock, Siren, type LucideIcon } from 'lucide-react';
 import { STATUS_LABEL, type VehicleStatus } from '../fleetView';
 
 // Status is never color-only: each badge carries an icon glyph and a text label.
-const ICON: Record<VehicleStatus, LucideIcon> = { alert: AlertTriangle, stale: Clock, ok: CheckCircle2, 'no-data': Circle };
+const ICON: Record<VehicleStatus, LucideIcon> = { accident: Siren, alert: AlertTriangle, stale: Clock, ok: CheckCircle2, 'no-data': Circle };
 
 export function StatusBadge({ status }: { status: VehicleStatus }) {
   const Icon = ICON[status];

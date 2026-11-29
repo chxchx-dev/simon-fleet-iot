@@ -25,6 +25,8 @@ builder.Services.AddScoped<IUserStore>(sp=>sp.GetRequiredService<FleetQueries>()
 builder.Services.AddScoped<IIngestionGateway,IngestionGateway>();
 builder.Services.AddScoped<TelemetryIngestionService>();
 builder.Services.AddScoped<FleetQueryService>();
+builder.Services.AddScoped<IIncidentStore,IncidentStore>();
+builder.Services.AddScoped<SimulationService>();
 builder.Services.AddAuthentication("ManualJwt").AddScheme<AuthenticationSchemeOptions,JwtHandler>("ManualJwt",_=>{});
 builder.Services.AddAuthorization();
 builder.Services.AddSignalR(o=>o.MaximumReceiveMessageSize=1024); // clients never send hub messages
@@ -41,10 +43,12 @@ if(app.Environment.IsDevelopment() && config.GetValue<bool>("Demo:Enabled")) {
     using var scope=app.Services.CreateScope();
     await DemoSeeder.MigrateAndSeed(scope.ServiceProvider.GetRequiredService<FleetDb>(),
         config["Demo:AdminPassword"] ?? throw new InvalidOperationException("Demo password required"),
-        config["Demo:OperatorPassword"] ?? throw new InvalidOperationException("Demo password required"));
+        config["Demo:OperatorPassword"] ?? throw new InvalidOperationException("Demo password required"),
+        config["Demo:SuperAdminPassword"]);
 }
 app.MapGet("/health",async (FleetDb db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.Ok(new {status="ok"}):Results.StatusCode(503));
 app.MapFleetApi(deviceKey);
+if(config.GetValue<bool>("Simulation:Enabled")) app.MapSimulationApi();
 app.MapHub<FleetHub>(FleetHub.Path,o=>o.CloseOnAuthenticationExpiration=true).RequireAuthorization();
 app.Run();
 public partial class Program { }

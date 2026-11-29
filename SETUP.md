@@ -20,7 +20,8 @@ docker compose --profile demo up --build simulator
 
 El login admite 5 intentos por minuto y por IP (429 después; configurable con `RateLimit__LoginPerMinute`): ejecuta `scripts/smoke.py` como máximo una vez por minuto.
 
-Admin `admin@demo.local`, operador `operator@demo.local`, contraseñas de `.env`. El seed solo se ejecuta si Development y Demo:Enabled=true; cambiar passwords después de crear DB no actualiza usuarios existentes. El escenario `low-fuel` hace que el vehículo 1 circule con poco combustible, así que su autonomía queda por debajo de 60 minutos desde la primera lectura.
+Admin `admin@demo.local`, operador `operator@demo.local`, contraseñas de `.env`. El seed solo se ejecuta si Development y Demo:Enabled=true; cambiar passwords después de crear DB no actualiza usuarios existentes. Panel de simulación (opcional, solo pruebas): con `DEMO_SUPERADMIN_PASSWORD` y `SIMULATION_ENABLED=true` se crea `super@demo.local` (rol SuperAdmin: ve lo mismo que un admin) y se habilitan las rutas `/api/v1/sim/*`. Sin esas variables el usuario no existe y las rutas responden 404. Si la base ya existe, el usuario se crea al reiniciar la API (la migración también se aplica); el seed nunca sobrescribe contraseñas existentes.
+El escenario `low-fuel` hace que el vehículo 1 circule con poco combustible, así que su autonomía queda por debajo de 60 minutos desde la primera lectura.
 
 ## Desarrollo local
 

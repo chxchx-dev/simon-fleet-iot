@@ -1,25 +1,24 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { applyAlerts, EMPTY_NOTIFICATIONS, markAllSeen, unreadCount, type NotificationState } from './alertNotifications';
-import type { AlertedVehicle } from './fleetView';
+import { applyAlerts, arrivalMessage, EMPTY_NOTIFICATIONS, markAllSeen, notificationItems, unreadCount, type NotificationState } from './alertNotifications';
+import type { AccidentVehicle, AlertedVehicle } from './fleetView';
 
-/** Unread badge + "new alert" toast, driven by the same snapshot the socket invalidates. */
-export function useAlertNotifications(alerted: AlertedVehicle[], hasSnapshot: boolean) {
+/** Unread badge + "new alert / accident" toast, driven by the same snapshot the socket invalidates. */
+export function useAlertNotifications(alerted: AlertedVehicle[], accidents: AccidentVehicle[], hasSnapshot: boolean) {
   const [state, setState] = useState<NotificationState>(EMPTY_NOTIFICATIONS);
   const [toast, setToast] = useState<string | null>(null);
-  const key = alerted.map(v => v.alert.id).join('|');
+  const items = notificationItems(alerted, accidents);
+  const key = items.map(i => i.id).join('|');
 
   useEffect(() => {
     const ids = key ? key.split('|') : [];
     setState(prev => {
       const { state: next, arrived } = applyAlerts(prev, ids, hasSnapshot);
-      if (arrived.length) {
-        const plates = alerted.filter(v => arrived.includes(v.alert.id)).map(v => v.plate);
-        setToast(`Nueva alerta de combustible: ${plates.join(', ')}`);
-      }
+      const message = arrivalMessage(items, arrived);
+      if (message) setToast(message);
       return next;
     });
-    // `alerted` is derived from `key`; depending on it would re-run on every render.
+    // `items` is derived from `key`; depending on it would re-run on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, hasSnapshot]);
 

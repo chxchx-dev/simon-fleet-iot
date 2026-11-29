@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Alert, Snapshot, Telemetry, Vehicle } from '@simon/contracts';
-import { alertedVehicles, clockOffset, filterVehicles, sortByPriority, summarize, toChartPoints, toVehicleTrack, toVehicleViews, visibleAlerts, distanceMeters, shouldRecenter, EMPTY_TRACK, holdTrack, NO_TRACK, trackKey, type VehicleStatus, type VehicleView } from './fleetView';
+import type { Alert, Incident, Snapshot, Telemetry, Vehicle } from '@simon/contracts';
+import { accidentVehicles, alertedVehicles, canSeeAlerts, clockOffset, visibleIncidents, filterVehicles, sortByPriority, summarize, toChartPoints, toVehicleTrack, toVehicleViews, visibleAlerts, distanceMeters, shouldRecenter, EMPTY_TRACK, holdTrack, NO_TRACK, trackKey, type VehicleStatus, type VehicleView } from './fleetView';
 
 const NOW = Date.parse('2026-11-28T12:00:00Z');
 const ctx = { nowMs: NOW, clockOffsetMs: 0, staleAfterSeconds: 60 };
@@ -22,7 +22,10 @@ const snapshot: Snapshot = {
     vehicle('v4', 'DDD444', reading('v4', '2026-11-28T11:59:55Z')),
   ],
   alerts: [alert('v4', 42), alert('v2', 15)],
+  incidents: [],
 };
+const incident = (vehicleId: string, createdAt = '2026-11-28T11:58:00Z', resolvedAt: string | null = null): Incident =>
+  ({ id: `i-${vehicleId}`, vehicleId, kind: 'Accident', createdAt, resolvedAt });
 
 describe('toVehicleViews', () => {
   it('derives status with alert > stale > ok and sorts by plate (admin)', () => {
@@ -60,7 +63,7 @@ describe('toVehicleViews', () => {
 describe('summarize and alertedVehicles', () => {
   it('counts reporting, stale and alerts', () => {
     const views = toVehicleViews(snapshot, 'Admin', ctx);
-    expect(summarize(views)).toEqual({ total: 4, reporting: 2, stale: 1, alerts: 2 });
+    expect(summarize(views)).toEqual({ total: 4, reporting: 2, stale: 1, alerts: 2, accidents: 0 });
   });
   it('orders alerts by lowest autonomy first', () => {
     expect(alertedVehicles(toVehicleViews(snapshot, 'Admin', ctx)).map(v => v.plate)).toEqual(['BBB222', 'DDD444']);
@@ -93,11 +96,14 @@ describe('clockOffset', () => {
 });
 
 describe('sortByPriority / filterVehicles', () => {
-  const mk = (plate: string, status: VehicleStatus) => ({ id: plate, plate, deviceId: 'd', latest: null, ageSeconds: null, stale: status === 'stale', status, alert: null }) as VehicleView;
+  const mk = (plate: string, status: VehicleStatus) => ({ id: plate, plate, deviceId: 'd', latest: null, ageSeconds: null, stale: status === 'stale', status, alert: null, incident: null }) as VehicleView;
   const views = [mk('A-1', 'ok'), mk('B-2', 'stale'), mk('C-3', 'alert'), mk('D-4', 'no-data'), mk('A-0', 'ok')];
 
   it('orders alert, stale, no-data, ok and then by plate', () => {
     expect(sortByPriority(views).map(v => v.plate)).toEqual(['C-3', 'B-2', 'D-4', 'A-0', 'A-1']);
+  });
+  it('puts accidents above every other state', () => {
+    expect(sortByPriority([...views, mk('Z-9', 'accident')]).map(v => v.plate)[0]).toBe('Z-9');
   });
   it('does not mutate the input', () => {
     sortByPriority(views);
@@ -238,5 +244,53 @@ describe('holdTrack (path as a history snapshot, not redrawn per reading)', () =
     expect(held.track).toEqual(EMPTY_TRACK);
     expect(holdTrack(held, null, null, [], false)).toBe(NO_TRACK);
     expect(holdTrack(NO_TRACK, null, null, [], false)).toBe(NO_TRACK);
+  });
+});
+
+describe('roles and incidents', () => {
+  it('lets Admin and SuperAdmin see alerts, never Operator', () => {
+    expect(canSeeAlerts('Admin')).toBe(true);
+    expect(canSeeAlerts('SuperAdmin')).toBe(true);
+    expect(canSeeAlerts('Operator')).toBe(false);
+  });
+
+  const withAccident: Snapshot = { ...snapshot, incidents: [incident('v1'), incident('v3', '2026-11-28T11:40:00Z'), incident('v4', '2026-11-28T11:00:00Z', '2026-11-28T11:30:00Z')] };
+
+  it('marks open accidents with top status for admins and superadmins, ignoring resolved ones', () => {
+    for (const role of ['Admin', 'SuperAdmin'] as const) {
+      const views = toVehicleViews(withAccident, role, ctx);
+      expect(views.map(v => [v.plate, v.status])).toEqual([
+        ['AAA111', 'accident'],
+        ['BBB222', 'alert'],
+        ['CCC333', 'accident'],
+        ['DDD444', 'alert'],
+      ]);
+      expect(summarize(views).accidents).toBe(2);
+      expect(sortByPriority(views).slice(0, 2).map(v => v.status)).toEqual(['accident', 'accident']);
+    }
+  });
+
+  it('keeps the fuel alert alongside an accident on the same vehicle', () => {
+    const both = { ...snapshot, incidents: [incident('v2')] };
+    const v2 = toVehicleViews(both, 'Admin', ctx).find(v => v.id === 'v2');
+    expect(v2?.status).toBe('accident');
+    expect(v2?.alert?.autonomyMinutes).toBe(15);
+  });
+
+  it('never shows incidents to operators, not even as a different status', () => {
+    const views = toVehicleViews(withAccident, 'Operator', ctx);
+    expect(visibleIncidents(withAccident, 'Operator')).toEqual([]);
+    expect(views.every(v => v.incident === null && v.status !== 'accident')).toBe(true);
+    expect(summarize(views).accidents).toBe(0);
+  });
+
+  it('orders accident vehicles oldest first', () => {
+    expect(accidentVehicles(toVehicleViews(withAccident, 'Admin', ctx)).map(v => v.plate)).toEqual(['CCC333', 'AAA111']);
+  });
+
+  it('tolerates a cached snapshot saved before incidents existed', () => {
+    const legacy = { serverTime: snapshot.serverTime, vehicles: snapshot.vehicles, alerts: [] } as unknown as Snapshot;
+    expect(visibleIncidents(legacy, 'Admin')).toEqual([]);
+    expect(toVehicleViews(legacy, 'Admin', ctx).every(v => v.incident === null)).toBe(true);
   });
 });

@@ -8,9 +8,9 @@ using Xunit;
 namespace Simon.Fleet.IntegrationTests.Postgres;
 /// <summary>The real API (Development + demo seed + EF migrations) over a given PostgreSQL database. Create a second instance on the same connection string to simulate a restart.</summary>
 public sealed class ApiHost : WebApplicationFactory<Program> {
-    public const string AdminPassword = "Admin-it-1!", OperatorPassword = "Operator-it-1!", DeviceKey = "integration-test-device-key", Serial = "DEV-DEMO-0001";
-    private readonly string connection;
-    public ApiHost(string connection) { this.connection = connection; }
+    public const string AdminPassword = "Admin-it-1!", OperatorPassword = "Operator-it-1!", SuperAdminPassword = "Super-it-1!", DeviceKey = "integration-test-device-key", Serial = "DEV-DEMO-0001";
+    private readonly string connection; private readonly bool simulation;
+    public ApiHost(string connection, bool simulation = true) { this.connection = connection; this.simulation = simulation; }
     protected override void ConfigureWebHost(IWebHostBuilder builder) {
         builder.UseEnvironment("Development");
         builder.UseSetting("Security:JwtSecret", "integration-test-secret-integration-test");
@@ -19,6 +19,8 @@ public sealed class ApiHost : WebApplicationFactory<Program> {
         builder.UseSetting("Demo:Enabled", "true");
         builder.UseSetting("Demo:AdminPassword", AdminPassword);
         builder.UseSetting("Demo:OperatorPassword", OperatorPassword);
+        builder.UseSetting("Demo:SuperAdminPassword", SuperAdminPassword);
+        builder.UseSetting("Simulation:Enabled", simulation ? "true" : "false");
         builder.UseSetting("RateLimit:LoginPerMinute", "10000");
     }
     public async Task<string> Login(string email, string password) {
@@ -27,6 +29,7 @@ public sealed class ApiHost : WebApplicationFactory<Program> {
         return (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
     }
     public Task<string> AdminToken() => Login("admin@demo.local", AdminPassword);
+    public Task<string> SuperAdminToken() => Login("super@demo.local", SuperAdminPassword);
     public Task<string> OperatorToken() => Login("operator@demo.local", OperatorPassword);
     public HttpClient Client(string? token = null) { var c = CreateClient(); if (token is not null) c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token); return c; }
     public static object Reading(Guid eventId, DateTimeOffset at, double fuel, string device = Serial, double lat = 10.98) =>

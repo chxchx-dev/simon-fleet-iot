@@ -25,6 +25,7 @@ docker compose --profile demo up --build simulator
 - API: http://localhost:8080/health
 - Admin: `admin@demo.local` / valor de `DEMO_ADMIN_PASSWORD`.
 - Operador: `operator@demo.local` / valor de `DEMO_OPERATOR_PASSWORD`.
+- Super administrador (solo pruebas, opcional): `super@demo.local` / `DEMO_SUPERADMIN_PASSWORD`; abre el panel de simulación (combustible bajo, recarga, accidente) y requiere `SIMULATION_ENABLED=true`.
 
 Los valores de `.env.example` son públicos y exclusivos de demostración local. No exponer la instalación a Internet. La guía completa está en [SETUP.md](SETUP.md).
 

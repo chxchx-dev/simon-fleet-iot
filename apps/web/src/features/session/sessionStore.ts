@@ -4,7 +4,7 @@ import type { Role, Session } from '@simon/contracts';
 // The session lives in sessionStorage only (tab-scoped, cleared when the tab closes).
 // Tokens are never written to localStorage and never logged.
 const SESSION_KEY = 'simon:session';
-const ROLES: readonly Role[] = ['Admin', 'Operator'];
+const ROLES: readonly Role[] = ['Admin', 'SuperAdmin', 'Operator'];
 
 export function parseSession(raw: string | null): Session | null {
   if (!raw) return null;

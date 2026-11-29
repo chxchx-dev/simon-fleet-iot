@@ -9,11 +9,11 @@ interface Props {
   onQuery(q: string): void;
 }
 
-const SHORT: Record<StatusFilter, string> = { all: 'Todos', alert: 'Alertas', stale: 'Obsoletos', ok: 'Reportando', 'no-data': 'Sin datos' };
+const SHORT: Record<StatusFilter, string> = { all: 'Todos', accident: 'Accidentes', alert: 'Alertas', stale: 'Obsoletos', ok: 'Reportando', 'no-data': 'Sin datos' };
 
 /** Quick narrowing for long fleets: by status and by plate. */
 export function FleetFilters({ vehicles, filter, query, showAlerts, onFilter, onQuery }: Props) {
-  const options: StatusFilter[] = showAlerts ? ['all', 'alert', 'stale', 'ok'] : ['all', 'stale', 'ok'];
+  const options: StatusFilter[] = showAlerts ? ['all', 'accident', 'alert', 'stale', 'ok'] : ['all', 'stale', 'ok'];
   const count = (f: StatusFilter) => (f === 'all' ? vehicles.length : vehicles.filter(v => v.status === f).length);
   return (
     <div className="filters">
