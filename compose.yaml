@@ -25,6 +25,9 @@ services:
       Demo__Enabled: "true"
       Demo__AdminPassword: ${DEMO_ADMIN_PASSWORD:?set demo password}
       Demo__OperatorPassword: ${DEMO_OPERATOR_PASSWORD:?set demo password}
+      # Opcional: usuario super@demo.local + panel de simulación. Sin contraseña no se crea y las rutas /sim no existen.
+      Demo__SuperAdminPassword: ${DEMO_SUPERADMIN_PASSWORD:-}
+      Simulation__Enabled: ${SIMULATION_ENABLED:-false}
       RateLimit__LoginPerMinute: ${LOGIN_RATE_LIMIT:-5}
       Cors__Origin: http://localhost:3000
     depends_on:
