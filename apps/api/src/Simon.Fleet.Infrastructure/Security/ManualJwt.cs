@@ -43,7 +43,7 @@ public sealed class ManualJwt(string secret, TimeProvider clock) {
             var now=clock.GetUtcNow().ToUnixTimeSeconds(); var exp=c.GetProperty("exp").GetInt64(); var nbf=c.GetProperty("nbf").GetInt64(); var iat=c.GetProperty("iat").GetInt64();
             if(exp<=now || nbf>now || iat>now || exp<=nbf || exp-iat>MaxLifetimeSeconds) return null;
             if(!Guid.TryParse(c.GetProperty("sub").GetString(),out var id) || id==Guid.Empty) return null;
-            var role=c.GetProperty("role").GetString(); if(role is not ("Admin" or "Operator")) return null;
+            var role=c.GetProperty("role").GetString(); if(role is not (Roles.Admin or Roles.Operator or Roles.SuperAdmin)) return null;
             var principal=new ClaimsPrincipal(new ClaimsIdentity([new(ClaimTypes.NameIdentifier,id.ToString()),new(ClaimTypes.Role,role)],"ManualJwt"));
             return new JwtValidation(principal,DateTimeOffset.FromUnixTimeSeconds(exp));
         } catch(Exception e) when(e is FormatException or JsonException or InvalidOperationException or KeyNotFoundException or OverflowException or ArgumentException) { return null; }
