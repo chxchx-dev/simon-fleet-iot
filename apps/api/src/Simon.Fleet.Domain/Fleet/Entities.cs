@@ -28,6 +28,13 @@ public sealed class User {
     public string PasswordHash { get; set; } = "";
     public string Role { get; set; } = "Operator";
 }
+/// <summary>One Expo installation token, owned by at most one account at a time.</summary>
+public sealed class PushSubscription {
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string ExpoPushToken { get; set; } = "";
+    public DateTimeOffset RegisteredAt { get; set; }
+}
 /// <summary>Non-fuel event on a vehicle (currently only accidents). Admin-only data, like fuel alerts. At most one active incident per vehicle and kind.</summary>
 public sealed class Incident {
     public Guid Id { get; set; }
