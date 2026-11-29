@@ -51,10 +51,24 @@ internal sealed class FuelAlertConfiguration : IEntityTypeConfiguration<FuelAler
         b.HasIndex(x => x.VehicleId).IsUnique().HasFilter("\"ResolvedAt\" IS NULL");
     }
 }
+internal sealed class IncidentConfiguration : IEntityTypeConfiguration<Incident> {
+    public void Configure(EntityTypeBuilder<Incident> b) {
+        b.ToTable("Incidents", t => {
+            t.HasCheckConstraint("CK_Incidents_Kind", "\"Kind\" IN ('Accident')");
+            t.HasCheckConstraint("CK_Incidents_Resolution", "\"ResolvedAt\" IS NULL OR \"ResolvedAt\" >= \"CreatedAt\"");
+        });
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Kind).IsRequired().HasMaxLength(16);
+        b.Property(x => x.CreatedAt).IsRequired().HasColumnType("timestamp with time zone");
+        b.Property(x => x.ResolvedAt).HasColumnType("timestamp with time zone");
+        b.HasOne<Vehicle>().WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.VehicleId, x.Kind }).IsUnique().HasFilter("\"ResolvedAt\" IS NULL");
+    }
+}
 internal sealed class UserConfiguration : IEntityTypeConfiguration<User> {
     public void Configure(EntityTypeBuilder<User> b) {
         b.ToTable("Users", t => {
-            t.HasCheckConstraint("CK_Users_Role", "\"Role\" IN ('Admin','Operator')");
+            t.HasCheckConstraint("CK_Users_Role", "\"Role\" IN ('Admin','Operator','SuperAdmin')");
             t.HasCheckConstraint("CK_Users_EmailLower", "\"Email\" = lower(\"Email\")");
         });
         b.HasKey(x => x.Id);

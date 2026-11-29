@@ -54,6 +54,40 @@ namespace Simon.Fleet.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Simon.Fleet.Domain.Incident", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VehicleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VehicleId", "Kind")
+                        .IsUnique()
+                        .HasFilter("\"ResolvedAt\" IS NULL");
+
+                    b.ToTable("Incidents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Incidents_Kind", "\"Kind\" IN ('Accident')");
+
+                            t.HasCheckConstraint("CK_Incidents_Resolution", "\"ResolvedAt\" IS NULL OR \"ResolvedAt\" >= \"CreatedAt\"");
+                        });
+                });
+
             modelBuilder.Entity("Simon.Fleet.Domain.TelemetryRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -126,7 +160,7 @@ namespace Simon.Fleet.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Users_EmailLower", "\"Email\" = lower(\"Email\")");
 
-                            t.HasCheckConstraint("CK_Users_Role", "\"Role\" IN ('Admin','Operator')");
+                            t.HasCheckConstraint("CK_Users_Role", "\"Role\" IN ('Admin','Operator','SuperAdmin')");
                         });
                 });
 
@@ -164,6 +198,15 @@ namespace Simon.Fleet.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Simon.Fleet.Domain.FuelAlert", b =>
+                {
+                    b.HasOne("Simon.Fleet.Domain.Vehicle", null)
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Simon.Fleet.Domain.Incident", b =>
                 {
                     b.HasOne("Simon.Fleet.Domain.Vehicle", null)
                         .WithMany()

@@ -12,6 +12,7 @@ public sealed class FleetQueries(FleetDb db) : IFleetQueries, IUserStore {
         return rows.Select(x => (x.Vehicle, x.Latest)).ToList();
     }
     public async Task<IReadOnlyList<FuelAlert>> ActiveAlerts(CancellationToken ct) => await db.Alerts.AsNoTracking().Where(x => x.ResolvedAt == null).OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
+    public async Task<IReadOnlyList<Incident>> ActiveIncidents(CancellationToken ct) => await db.Incidents.AsNoTracking().Where(x => x.ResolvedAt == null).OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
     public Task<bool> VehicleExists(Guid vehicleId, CancellationToken ct) => db.Vehicles.AnyAsync(x => x.Id == vehicleId, ct);
     public async Task<IReadOnlyList<TelemetryRecord>> History(Guid vehicleId, DateTimeOffset? from, DateTimeOffset? to, int limit, CancellationToken ct) {
         var q = db.Telemetry.AsNoTracking().Where(x => x.VehicleId == vehicleId);
