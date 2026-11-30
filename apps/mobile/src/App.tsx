@@ -1,21 +1,42 @@
-import {useEffect,useState,useCallback} from 'react';
-import {View,Text,TextInput,Button,ScrollView,StyleSheet,SafeAreaView} from 'react-native';
-import * as SecureStore from 'expo-secure-store';
-import Storage from 'expo-sqlite/kv-store';
-import {createApi,ApiError} from '@simon/api-client';
-import {createFleetConnection} from '@simon/realtime';
-import type {Session,Snapshot} from '@simon/contracts';
-const BASE=process.env.EXPO_PUBLIC_API_URL??'http://10.0.2.2:8080';
-const cacheKey=(s:Session)=>`snapshot:${s.userId}:${s.role}`;
-export default function App(){
- const [session,setSession]=useState<Session|null>(null);const [snapshot,setSnapshot]=useState<Snapshot|null>(null);const [email,setEmail]=useState('admin@demo.local');const [password,setPassword]=useState('');const [status,setStatus]=useState('');
- useEffect(()=>{SecureStore.getItemAsync('session').then(v=>{if(v)setSession(JSON.parse(v))}).catch(()=>{})},[]);
- const logout=useCallback(async()=>{setSession(null);setSnapshot(null);setPassword('');await SecureStore.deleteItemAsync('session');await Storage.clearAsync()},[]);
- useEffect(()=>{if(!session)return;let alive=true;let busy=false;const api=createApi(BASE,session.token);const k=cacheKey(session);Storage.getItemAsync(k).then(v=>{if(alive&&v)setSnapshot(JSON.parse(v))}).catch(()=>{});
- async function sync(){if(!alive||busy)return;busy=true;try{const data=await api.snapshot();if(alive){setSnapshot(data);setStatus('Sincronizado');await Storage.setItemAsync(k,JSON.stringify(data))}}catch(e){if(alive){if(e instanceof ApiError&&e.status===401){void logout();setStatus('Sesión expirada')}else setStatus('Sin conexión · datos guardados')}}finally{busy=false}}
- const hub=createFleetConnection(BASE,session.token,()=>void sync(),v=>{if(alive)setStatus(v?'En vivo':'Reconectando')});const connect=()=>{if(alive&&hub.state==='Disconnected')void hub.start().then(()=>{if(alive)setStatus('En vivo')}).catch(()=>{})};void sync();connect();const timer=setInterval(()=>{void sync();connect()},5000);
- return()=>{alive=false;clearInterval(timer);void hub.stop().catch(()=>{})};},[session,logout]);
- async function login(){try{const s=await createApi(BASE).login(email,password);await SecureStore.setItemAsync('session',JSON.stringify(s));setSession(s);setPassword('')}catch{setStatus('No se pudo iniciar sesión')}}
- return <SafeAreaView style={styles.root}><ScrollView contentContainerStyle={styles.content}><Text style={styles.brand}>SIMON / FLEET</Text><Text style={styles.title}>Monitoreo móvil</Text>{!session?<View style={styles.card}><TextInput style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Correo" placeholderTextColor="#94a3b8"/><TextInput style={styles.input} secureTextEntry value={password} onChangeText={setPassword} placeholder="Contraseña" placeholderTextColor="#94a3b8"/><Button title="Iniciar sesión" onPress={()=>void login()}/></View>:<><Text style={styles.text}>{session.role} · {snapshot?new Date(snapshot.serverTime).toLocaleString():'Sin datos'}</Text><Button title="Cerrar sesión" onPress={()=>void logout()}/>{snapshot?.vehicles.map(v=><View key={v.id} style={styles.card}><Text style={styles.title}>{v.plate}</Text><Text style={styles.text}>{v.deviceId}</Text><Text style={styles.text}>{v.latest?`${v.latest.speed.toFixed(1)} km/h · ${v.latest.fuelLiters.toFixed(2)} L · ${v.latest.temperature} °C`:'Sin telemetría'}</Text><Text style={styles.text}>{v.latest?`${v.latest.latitude.toFixed(4)}, ${v.latest.longitude.toFixed(4)}`:''}</Text></View>)}{session.role==='Admin'&&<View style={styles.card}><Text style={styles.title}>Alertas</Text>{snapshot?.alerts.map(a=><Text key={a.id} style={styles.warning}>{snapshot.vehicles.find(v=>v.id===a.vehicleId)?.plate} · {a.autonomyMinutes.toFixed(1)} min</Text>)}</View>}</>}<Text style={styles.text}>{status}</Text></ScrollView></SafeAreaView>
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import type { Session } from '@simon/contracts';
+import { clearCache } from './lib/cache';
+import { endSession, loadSession, saveSession } from './features/sessionStore';
+import { LoginScreen } from './features/LoginScreen';
+import { Dashboard } from './features/Dashboard';
+import { revokeOldPushForOperator, revokePushBeforeLogout } from './features/pushNotifications';
+import { ThemeProvider, useTheme } from './theme';
+
+export default function App() {
+  return <ThemeProvider><Root /></ThemeProvider>;
 }
-const styles=StyleSheet.create({root:{flex:1,backgroundColor:'#0b1320'},content:{padding:20,paddingTop:40,gap:12},brand:{color:'#2dd4bf',fontWeight:'bold'},title:{color:'#f1f5f9',fontSize:22,fontWeight:'bold'},text:{color:'#cbd5e1'},warning:{color:'#fdba74'},card:{padding:16,backgroundColor:'#142236',borderRadius:12,gap:8},input:{color:'#fff',backgroundColor:'#0b1320',padding:12,borderRadius:8}});
+
+function Root() {
+  const { colors } = useTheme();
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => { void loadSession().then((s) => { setSession(s); setReady(true); }); }, []);
+
+  const logout = useCallback(async () => {
+    if (session) await revokePushBeforeLogout(session);
+    setSession(null);
+    await endSession();
+  }, [session]);
+
+  const login = useCallback(async (next: Session) => {
+    if (!(next.role === 'Admin' || next.role === 'SuperAdmin') && !(await revokeOldPushForOperator(next))) {
+      throw new Error('push-revoke-failed');
+    }
+    // Never reuse cached data from another identity.
+    await clearCache();
+    await saveSession(next);
+    setSession(next);
+  }, []);
+
+  if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}><ActivityIndicator color={colors.accent} /></View>;
+  return session
+    ? <Dashboard session={session} onLogout={() => void logout()} onUnauthorized={() => void logout()} />
+    : <LoginScreen onLogin={login} />;
+}

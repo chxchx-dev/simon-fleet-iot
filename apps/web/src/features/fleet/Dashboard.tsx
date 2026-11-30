@@ -1,29 +1,171 @@
 'use client';
-import {useState,useEffect,useCallback} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import {LineChart,Line,XAxis,YAxis,Tooltip,ResponsiveContainer} from 'recharts';
-import {createApi,ApiError} from '@simon/api-client';
-import {createFleetConnection} from '@simon/realtime';
-import type {Session,Snapshot,Telemetry} from '@simon/contracts';
-const FleetMap=dynamic(()=>import('./FleetMap'),{ssr:false});
-const BASE=process.env.NEXT_PUBLIC_API_URL??'http://localhost:8080';
-const key=(s:Session)=>`simon:snapshot:${s.userId}:${s.role}`;
-const read=<T,>(k:string):T|null=>{try{return JSON.parse(localStorage.getItem(k)??'null') as T|null}catch{return null}};
-function write(k:string,value:unknown){try{localStorage.setItem(k,JSON.stringify(value))}catch{/* Cache unavailable */}}
-export default function Dashboard(){
- const [session,setSession]=useState<Session|null>(null);const [snapshot,setSnapshot]=useState<Snapshot|null>(null);const [status,setStatus]=useState('Conectando');const [email,setEmail]=useState('admin@demo.local');const [password,setPassword]=useState('');const [error,setError]=useState('');const [selected,setSelected]=useState('');const [history,setHistory]=useState<Telemetry[]>([]);
- const logout=useCallback(()=>{sessionStorage.removeItem('simon:session');for(const k of Object.keys(localStorage))if(k.startsWith('simon:'))localStorage.removeItem(k);setSession(null);setSnapshot(null);setHistory([]);setSelected('');setPassword('')},[]);
- useEffect(()=>{try{const saved=sessionStorage.getItem('simon:session');if(saved)setSession(JSON.parse(saved))}catch{};if('serviceWorker' in navigator && process.env.NODE_ENV==='production')navigator.serviceWorker.register('/sw.js').catch(()=>{})},[]);
- useEffect(()=>{if(!session)return;let alive=true;let running=false;const api=createApi(BASE,session.token);setSnapshot(read<Snapshot>(key(session)));
- async function sync(){if(!alive||running)return;running=true;try{const data=await api.snapshot();if(alive){setSnapshot(data);write(key(session!),data);setStatus('Sincronizado')}}catch(e){if(alive){if(e instanceof ApiError && e.status===401){logout();setError('Sesión expirada')}else setStatus('Sin conexión · datos guardados')}}finally{running=false}}
- const hub=createFleetConnection(BASE,session.token,()=>void sync(),online=>{if(alive)setStatus(online?'En vivo':'Reconectando')});
- function connect(){if(hub.state==='Disconnected'&&alive)void hub.start().then(()=>{if(alive)setStatus('En vivo')}).catch(()=>{})}
- void sync();connect();const timer=setInterval(()=>{void sync();connect()},5000);window.addEventListener('online',sync);const offline=()=>setStatus('Sin conexión · datos guardados');window.addEventListener('offline',offline);
- return()=>{alive=false;clearInterval(timer);window.removeEventListener('online',sync);window.removeEventListener('offline',offline);void hub.stop().catch(()=>{})};
- },[session,logout]);
- useEffect(()=>{if(!session||!selected)return;let active=true;const k=`${key(session)}:history:${selected}`;setHistory(read<Telemetry[]>(k)??[]);createApi(BASE,session.token).history(selected).then(data=>{if(active){setHistory(data);write(k,data)}}).catch(()=>{});return()=>{active=false}},[session,selected,snapshot?.serverTime]);
- async function login(e:React.FormEvent){e.preventDefault();setError('');try{const s=await createApi(BASE).login(email,password);sessionStorage.setItem('simon:session',JSON.stringify(s));setSession(s);setPassword('')}catch{setError('No se pudo iniciar sesión. Comprueba credenciales y conexión.')}}
- if(!session)return <main className="login"><form onSubmit={login} className="panel"><small>SIMON / FLEET MONITOR</small><h1>Control de flota</h1><label>Correo<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Contraseña<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button>Iniciar sesión</button>{error&&<p role="alert">{error}</p>}</form></main>;
- const vehicles=snapshot?.vehicles??[];const selectedVehicle=vehicles.find(v=>v.id===selected);const last=snapshot?.serverTime;
- return <main><header><div><small>SIMON / FLEET MONITOR</small><h1>Centro de operaciones</h1></div><div><p className="status">{status} · {session.role}</p><button onClick={logout}>Cerrar sesión</button></div></header><p className="muted">Última sincronización: {last?new Date(last).toLocaleString():'Sin datos'}</p><section className="metrics"><article className="panel"><small>Vehículos</small><h2>{vehicles.length}</h2></article><article className="panel"><small>Con telemetría</small><h2>{vehicles.filter(v=>v.latest).length}</h2></article>{session.role==='Admin'&&<article className="panel"><small>Alertas activas</small><h2>{snapshot?.alerts.length??0}</h2></article>}</section><section className="panel"><h2>Ubicación de flota</h2><FleetMap vehicles={vehicles}/><small>El mapa base requiere conexión o teselas previamente disponibles.</small></section><section className="panel"><h2>Vehículos</h2><div className="table"><table><thead><tr><th>Placa</th><th>Dispositivo</th><th>km/h</th><th>Litros</th><th>°C</th><th>GPS</th></tr></thead><tbody>{vehicles.map(v=><tr key={v.id}><td><button onClick={()=>setSelected(v.id)}>{v.plate}</button></td><td>{v.deviceId}</td><td>{v.latest?.speed.toFixed(1)??'—'}</td><td>{v.latest?.fuelLiters.toFixed(2)??'—'}</td><td>{v.latest?.temperature??'—'}</td><td>{v.latest?`${v.latest.latitude.toFixed(4)}, ${v.latest.longitude.toFixed(4)}`:'—'}</td></tr>)}</tbody></table></div></section>{selectedVehicle&&<section className="panel"><h2>Histórico · {selectedVehicle.plate}</h2>{(['speed','fuelLiters'] as const).map(metric=><div key={metric}><h3>{metric==='speed'?'Velocidad (km/h)':'Combustible (L)'}</h3><ResponsiveContainer width="100%" height={190}><LineChart data={history}><XAxis dataKey="recordedAt" tickFormatter={x=>new Date(x).toLocaleTimeString()}/><YAxis/><Tooltip/><Line dataKey={metric} stroke="#2dd4bf" dot={false} isAnimationActive={false}/></LineChart></ResponsiveContainer></div>)}</section>}{session.role==='Admin'&&<section className="panel"><h2>Alertas predictivas</h2>{snapshot?.alerts.map(a=><p key={a.id} className="alert">{vehicles.find(v=>v.id===a.vehicleId)?.plate} · {a.autonomyMinutes.toFixed(1)} min restantes</p>)}{!snapshot?.alerts.length&&<p>Sin alertas activas</p>}</section>}</main>;
+import type { Session } from '@simon/contracts';
+import { STALE_AFTER_SECONDS } from '../../lib/config';
+import { formatAge, formatFriendly, formatUtc, ageSeconds } from '../../lib/time';
+import { useNow } from '../../lib/useNow';
+import { FleetFilters } from './components/FleetFilters';
+import { MapLegend } from './components/MapLegend';
+import { ArrowLeft } from 'lucide-react';
+import { SyncButton } from './components/SyncButton';
+import { TopBar } from './components/TopBar';
+import { RoadsBackdrop } from '../brand/RoadsBackdrop';
+import { VehicleDetail } from './components/VehicleDetail';
+import { VehicleList } from './components/VehicleList';
+import { SimulationPanel } from './components/SimulationPanel';
+import { createFleetData } from './fleetData';
+import { accidentVehicles, alertedVehicles, canSeeAlerts, filterVehicles, sortByPriority, summarize, toVehicleViews, type StatusFilter } from './fleetView';
+import { canSimulate } from './simulation';
+import { useAlertNotifications } from './useAlertNotifications';
+import { useFleetSync } from './useFleetSync';
+import { useVehicleHistory } from './useVehicleHistory';
+
+// MapLibre touches `window`; load it on the client only.
+const FleetMap = dynamic(() => import('./components/FleetMap'), { ssr: false, loading: () => <div className="map map--loading">Cargando mapa…</div> });
+
+
+/** Scrolls so `el` starts right under the sticky top bar (its height varies when it wraps on narrow screens). */
+function scrollBelowTopBar(el: HTMLElement | null): void {
+  if (!el) return;
+  const bar = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0;
+  const top = el.getBoundingClientRect().top + window.scrollY - bar - 8;
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: Math.max(top, 0), behavior: smooth ? 'smooth' : 'auto' });
+}
+
+interface Props {
+  session: Session;
+  onLogout(reason?: string): void;
+}
+
+export default function Dashboard({ session, onLogout }: Props) {
+  const data = useMemo(() => createFleetData(session), [session]);
+  const handleUnauthorized = useCallback(() => onLogout('Tu sesión expiró o fue revocada. Inicia sesión de nuevo.'), [onLogout]);
+  const sync = useFleetSync(session, data, handleUnauthorized);
+  const now = useNow();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [rangeMinutes, setRangeMinutes] = useState(60);
+  const [filter, setFilter] = useState<StatusFilter>('all');
+  const [query, setQuery] = useState('');
+  const mapRef = useRef<HTMLElement>(null);
+
+  const isAdmin = canSeeAlerts(session.role);
+  const vehicles = useMemo(
+    () => toVehicleViews(sync.snapshot, session.role, { nowMs: now, clockOffsetMs: sync.clockOffsetMs, staleAfterSeconds: STALE_AFTER_SECONDS }),
+    [sync.snapshot, session.role, now, sync.clockOffsetMs],
+  );
+  const summary = summarize(vehicles);
+  const listed = useMemo(() => filterVehicles(sortByPriority(vehicles), filter, query), [vehicles, filter, query]);
+  const alerted = isAdmin ? alertedVehicles(vehicles) : [];
+  const accidents = isAdmin ? accidentVehicles(vehicles) : [];
+  const notifications = useAlertNotifications(alerted, accidents, sync.snapshot !== null);
+  const selected = vehicles.find(v => v.id === selectedId) ?? null;
+  const history = useVehicleHistory(data, selected?.id ?? null, rangeMinutes, selected?.latest?.recordedAt ?? null);
+  // Selecting from the list/map/alerts must visibly lead somewhere: bring the map (top) into view,
+  // with the detail right below it; scrolling to the detail would push the map off screen.
+  const hadSelection = useRef(false);
+  useEffect(() => {
+    if (selectedId) { hadSelection.current = true; scrollBelowTopBar(mapRef.current); }
+    else if (hadSelection.current) { hadSelection.current = false; window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  }, [selectedId]);
+  const serverTime = sync.snapshot?.serverTime;
+  const snapshotAge = serverTime ? ageSeconds(serverTime, now, sync.clockOffsetMs) : null;
+
+  return (
+    <div className="shell">
+      <a className="skip" href="#contenido">Saltar al contenido</a>
+      <TopBar role={session.role} status={sync.status} alerted={alerted} accidents={accidents} unread={notifications.unread}
+        onBellOpen={notifications.markSeen} onSelectAlert={setSelectedId} onLogout={() => onLogout()} />
+      {notifications.toast && (
+        <div className="toast" role="status">
+          <span>{notifications.toast}</span>
+          <button type="button" className="ghost" onClick={notifications.dismissToast}>Cerrar</button>
+        </div>
+      )}
+      <div className="frame">
+        <aside className="sidebar" aria-labelledby="list-title">
+          <h2 id="list-title" className="sidebar__title">Vehículos <span className="count">{summary.total}</span></h2>
+          {selected && (
+            <button type="button" className="backbtn" onClick={() => setSelectedId(null)}>
+              <ArrowLeft size={16} aria-hidden="true" />Ver todos los vehículos
+            </button>
+          )}
+          <FleetFilters vehicles={vehicles} filter={filter} query={query} showAlerts={isAdmin} onFilter={setFilter} onQuery={setQuery} />
+          <div className="sidebar__scroll">
+            <VehicleList vehicles={listed} selectedId={selectedId} onSelect={setSelectedId} />
+          </div>
+        </aside>
+
+        <main id="contenido" tabIndex={-1}>
+          <div className="band">
+          <RoadsBackdrop />
+          <header className="hero">
+            <div className="hero__row">
+              <h1>Centro de operaciones</h1>
+              <SyncButton syncing={sync.syncing} onRefresh={sync.refresh} />
+            </div>
+            <p className={sync.source === 'cache' ? 'sync sync--cache' : 'sync'}>
+              {serverTime ? (
+                <>
+                  {sync.source === 'cache' ? 'Mostrando datos guardados. ' : ''}
+                  Última sincronización {formatAge(snapshotAge)} · <time dateTime={serverTime} title={formatUtc(serverTime)}>{formatFriendly(serverTime, now)}</time>
+                </>
+              ) : 'Sin datos sincronizados todavía.'}
+            </p>
+          </header>
+
+          <section className="kpis" aria-label="Resumen de flota">
+            <article className="kpi kpi--info">
+              <small>Vehículos</small>
+              <strong>{summary.total}</strong>
+              <span className="kpi__hint">registrados en la flota</span>
+            </article>
+            <article className="kpi kpi--ok">
+              <small>Reportando</small>
+              <strong>{summary.reporting}<em>/ {summary.total}</em></strong>
+              <span className="kpi__hint">con lectura de los últimos {STALE_AFTER_SECONDS} s</span>
+            </article>
+            <article className="kpi kpi--stale">
+              <small>Datos obsoletos</small>
+              <strong>{summary.stale}</strong>
+              <span className="kpi__hint">sin reportar hace más de {STALE_AFTER_SECONDS} s</span>
+            </article>
+            {isAdmin && (
+              <article className="kpi kpi--alert">
+                <small>Alertas activas</small>
+                <strong>{summary.alerts}</strong>
+                <span className="kpi__hint">autonomía estimada menor a 60 min</span>
+              </article>
+            )}
+            {isAdmin && (
+              <article className="kpi kpi--accident">
+                <small>Accidentes abiertos</small>
+                <strong>{summary.accidents}</strong>
+                <span className="kpi__hint">reportados y sin resolver</span>
+              </article>
+            )}
+          </section>
+          </div>
+
+          <section ref={mapRef} className="panel map-panel" aria-labelledby="map-title">
+            <h2 id="map-title">Ubicación de flota</h2>
+            <FleetMap vehicles={vehicles} selectedId={selectedId} onSelect={setSelectedId} />
+            <MapLegend showAlerts={isAdmin} />
+            <p className="muted small">Posiciones de la última lectura conocida. El mapa base requiere conexión.</p>
+          </section>
+          <div className="detail-anchor">
+            {selected
+              ? <VehicleDetail vehicle={selected} history={history} rangeMinutes={rangeMinutes} onRangeChange={setRangeMinutes} staleAfterSeconds={STALE_AFTER_SECONDS} onClose={() => setSelectedId(null)} />
+              : <section className="panel empty"><p><strong>Ningún vehículo seleccionado.</strong></p><p className="muted">Elige uno en la lista, en el mapa o desde las alertas para ver sus lecturas y su histórico de velocidad y combustible.</p></section>}
+          </div>
+          {canSimulate(session.role) && (
+            <SimulationPanel session={session} vehicles={vehicles} selectedId={selectedId} online={sync.status !== 'offline'}
+              onApplied={() => void sync.refresh()} onUnauthorized={handleUnauthorized} />
+          )}
+        </main>
+
+      </div>
+    </div>
+  );
 }

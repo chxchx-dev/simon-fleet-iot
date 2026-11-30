@@ -7,7 +7,7 @@ on:
 
 jobs:
   dotnet:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -15,7 +15,10 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore apps/api/Simon.Fleet.sln
       - run: dotnet build apps/api/Simon.Fleet.sln --no-restore -c Release
-      - run: dotnet test apps/api/Simon.Fleet.sln --no-build -c Release --logger "trx;LogFileName=results.trx" --results-directory TestResults
+      - name: Unit and in-process tests (no Docker)
+        run: dotnet test apps/api/Simon.Fleet.sln --no-build -c Release --filter "Category!=Integration" --logger "trx;LogFileName=results.trx" --results-directory TestResults
+      - name: Integration tests (PostgreSQL 17 via Testcontainers; the runner provides Docker)
+        run: dotnet test apps/api/Simon.Fleet.sln --no-build -c Release --filter "Category=Integration" --logger "trx;LogFileName=integration.trx" --results-directory TestResults
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -23,9 +26,12 @@ jobs:
           path: TestResults/**/*.trx
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare Compose environment
+        id: prepare_compose
+        run: cp .env.example .env
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -33,4 +39,54 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm build
+
+  e2e:
+    runs-on: ubuntu-24.04
+    needs: [web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Compose environment
+        id: prepare_compose
+        run: |
+          cp .env.example .env
+          # .env.example intentionally keeps credentials blank; CI uses disposable demo values.
+          sed -i \
+            -e 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci-postgres-password/' \
+            -e 's/^JWT_SECRET=$/JWT_SECRET=ci-jwt-secret-for-github-actions-0123456789abcdef/' \
+            -e 's/^DEVICE_API_KEY=$/DEVICE_API_KEY=ci-device-api-key-0123456789/' \
+            -e 's/^DEMO_ADMIN_PASSWORD=$/DEMO_ADMIN_PASSWORD=Admin-ci-demo-1234!/' \
+            -e 's/^DEMO_OPERATOR_PASSWORD=$/DEMO_OPERATOR_PASSWORD=Operator-ci-demo-1234!/' \
+            .env
+          for key in POSTGRES_PASSWORD JWT_SECRET DEVICE_API_KEY DEMO_ADMIN_PASSWORD DEMO_OPERATOR_PASSWORD; do
+            if ! grep -q "^${key}=." .env; then
+              echo "::error::Missing CI value for ${key}"
+              exit 1
+            fi
+          done
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @simon/web exec playwright install --with-deps chromium
+      - name: Start the stack
+        run: |
+          LOGIN_RATE_LIMIT=100 docker compose --env-file .env up --build -d postgres api web
+          for i in $(seq 1 60); do curl -fs http://localhost:8080/health && exit 0; sleep 2; done
+          docker compose --env-file .env logs --tail=80 api
+          exit 1
+      - name: Playwright
+        run: |
+          set -a; . ./.env; set +a
+          pnpm --filter @simon/web test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+      - name: Stop the stack
+        if: always() && steps.prepare_compose.outcome == 'success'
+        run: docker compose --env-file .env down

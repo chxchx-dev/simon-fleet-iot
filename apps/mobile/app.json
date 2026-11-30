@@ -5,14 +5,32 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "android": {
-      "package": "com.demo.simonfleet"
+      "package": "com.demo.simonfleet",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#2f5fb3"
+      }
     },
     "ios": {
       "bundleIdentifier": "com.demo.simonfleet"
     },
     "plugins": [
       "expo-secure-store",
-      "expo-sqlite"
-    ]
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "fleet-alerts",
+          "icon": "./assets/notification-icon.png",
+          "color": "#2f5fb3"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "16199eb9-f3aa-4c86-915e-2104a9878320"
+      }
+    },
+    "icon": "./assets/icon.png"
   }
 }
