@@ -49,7 +49,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Prepare Compose environment
         id: prepare_compose
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          # .env.example intentionally keeps credentials blank; CI uses disposable demo values.
+          sed -i \
+            -e 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci-postgres-password/' \
+            -e 's/^JWT_SECRET=$/JWT_SECRET=ci-jwt-secret-for-github-actions-0123456789abcdef/' \
+            -e 's/^DEVICE_API_KEY=$/DEVICE_API_KEY=ci-device-api-key-0123456789/' \
+            -e 's/^DEMO_ADMIN_PASSWORD=$/DEMO_ADMIN_PASSWORD=Admin-ci-demo-1234!/' \
+            -e 's/^DEMO_OPERATOR_PASSWORD=$/DEMO_OPERATOR_PASSWORD=Operator-ci-demo-1234!/' \
+            .env
+          for key in POSTGRES_PASSWORD JWT_SECRET DEVICE_API_KEY DEMO_ADMIN_PASSWORD DEMO_OPERATOR_PASSWORD; do
+            if ! grep -q "^${key}=." .env; then
+              echo "::error::Missing CI value for ${key}"
+              exit 1
+            fi
+          done
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

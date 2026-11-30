@@ -7,6 +7,8 @@ public sealed class InMemoryIngestionGateway : IIngestionGateway {
     public List<TelemetryRecord> Readings { get; } = [];
     public List<FuelAlert> Alerts { get; } = [];
     public int Transactions { get; private set; }
+    /// <summary>Stands in for the incident table: true while the vehicle has an open incident.</summary>
+    public Func<Guid, bool> IncidentActive { get; set; } = _ => false;
     public Task<Vehicle?> FindVehicleByDevice(string deviceId, CancellationToken ct) => Task.FromResult(Vehicles.SingleOrDefault(v => v.DeviceSerial == deviceId));
     public async Task<T> InTransaction<T>(Guid vehicleId, Func<IIngestionTransaction, Task<T>> work, CancellationToken ct) { Transactions++; return await work(new Tx(this)); }
     private sealed class Tx(InMemoryIngestionGateway g) : IIngestionTransaction {
@@ -15,6 +17,7 @@ public sealed class InMemoryIngestionGateway : IIngestionGateway {
         public Task<IReadOnlyList<TelemetryRecord>> LatestReadings(Guid vehicleId, int max, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<TelemetryRecord>>(g.Readings.Where(r => r.VehicleId == vehicleId).OrderByDescending(r => r.RecordedAt).Take(max).ToList());
         public Task<FuelAlert?> ActiveAlert(Guid vehicleId, CancellationToken ct) => Task.FromResult(g.Alerts.SingleOrDefault(a => a.VehicleId == vehicleId && a.ResolvedAt is null));
+        public Task<bool> HasActiveIncident(Guid vehicleId, CancellationToken ct) => Task.FromResult(g.IncidentActive(vehicleId));
         public void AddReading(TelemetryRecord reading) => stagedReadings.Add(reading);
         public void AddAlert(FuelAlert alert) => stagedAlerts.Add(alert);
         public Task Commit(CancellationToken ct) { g.Readings.AddRange(stagedReadings); g.Alerts.AddRange(stagedAlerts); stagedReadings.Clear(); stagedAlerts.Clear(); return Task.CompletedTask; }

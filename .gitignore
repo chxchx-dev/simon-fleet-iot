@@ -38,3 +38,6 @@ blob-report/
 # Playwright
 playwright-report/
 test-results/
+
+# Configuración Firebase local (no se versiona)
+google-services.json

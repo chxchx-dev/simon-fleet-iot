@@ -32,7 +32,9 @@ export function LoginScreen({ onLogin }: { onLogin: (s: Session) => Promise<void
       await onLogin(session);
     } catch (e) {
       setError(
-        e instanceof ApiError
+        e instanceof Error && e.message === 'push-revoke-failed'
+          ? 'No se pudo limpiar un registro de notificaciones anterior. Revisa la conexión e inténtalo otra vez.'
+          : e instanceof ApiError
           ? e.status === 429 ? 'Demasiados intentos. Espera un minuto.' : 'Credenciales incorrectas.'
           : 'No se pudo conectar con el servidor.',
       );

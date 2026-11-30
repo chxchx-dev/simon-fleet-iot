@@ -4,8 +4,7 @@ import maplibregl from 'maplibre-gl';
 import { LocateFixed, LocateOff } from 'lucide-react';
 import { MAP_STYLE_URLS } from '../../../lib/config';
 import { useTheme } from '../../../lib/theme';
-import { formatFriendly } from '../../../lib/time';
-import { STATUS_LABEL, shouldRecenter, type VehicleTrack, type VehicleView } from '../fleetView';
+import { STATUS_LABEL, shouldRecenter, type VehicleView } from '../fleetView';
 
 const SELECTED_ZOOM = 15;
 const FOLLOW_DURATION_MS = 600;
@@ -16,60 +15,13 @@ interface Props {
   vehicles: VehicleView[];
   selectedId: string | null;
   onSelect(id: string): void;
-  /** Recent path of the selected vehicle; empty when nothing is selected. */
-  track: VehicleTrack;
-  /** Epoch ms of the saved copy the track comes from; null when it is fresh from the network. */
-  trackCachedAt: number | null;
-}
-
-const TRACK_SOURCE = 'selected-track';
-const TRACK_LINE = 'selected-track-line';
-const TRACK_ENDS = 'selected-track-ends';
-
-type TrackData = Extract<Parameters<maplibregl.GeoJSONSource['setData']>[0], { type: 'FeatureCollection' }>;
-
-/** Coordinates only: no vehicle id, device id or alert state goes into the map source. */
-function trackData(track: VehicleTrack): TrackData {
-  const features: TrackData['features'] = [];
-  if (track.segments.length > 0) {
-    features.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: track.segments.map(seg => seg.map(p => [p.longitude, p.latitude])) } });
-  }
-  if (track.start) features.push({ type: 'Feature', properties: { kind: 'start' }, geometry: { type: 'Point', coordinates: [track.start.longitude, track.start.latitude] } });
-  if (track.end) features.push({ type: 'Feature', properties: { kind: 'end' }, geometry: { type: 'Point', coordinates: [track.end.longitude, track.end.latitude] } });
-  return { type: 'FeatureCollection', features };
-}
-
-const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-/** Adds (once per style) and updates the track layers; a theme change replaces the style, so it runs again. */
-function drawTrack(m: maplibregl.Map, track: VehicleTrack, outdated: boolean): void {
-  const accent = cssVar('--accent') || '#2f5fb3';
-  const surface = cssVar('--surface') || '#ffffff';
-  const source = m.getSource(TRACK_SOURCE) as maplibregl.GeoJSONSource | undefined;
-  if (source) source.setData(trackData(track));
-  else m.addSource(TRACK_SOURCE, { type: 'geojson', data: trackData(track) });
-  if (!m.getLayer(TRACK_LINE)) {
-    m.addLayer({ id: TRACK_LINE, type: 'line', source: TRACK_SOURCE, // `geometry-type` reports multi-geometries as their single type, so a MultiLineString matches 'LineString'.
-    filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-width': 4 } });
-  }
-  if (!m.getLayer(TRACK_ENDS)) {
-    m.addLayer({ id: TRACK_ENDS, type: 'circle', source: TRACK_SOURCE, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-stroke-width': 3 } });
-  }
-  m.setPaintProperty(TRACK_LINE, 'line-color', accent);
-  m.setPaintProperty(TRACK_LINE, 'line-opacity', outdated ? 0.55 : 0.9);
-  // A saved copy is drawn dashed so it never passes for the live path.
-  m.setPaintProperty(TRACK_LINE, 'line-dasharray', outdated ? [1.5, 1.5] : undefined);
-  // Start: hollow ring. Current position: solid dot (the vehicle marker sits on top of it).
-  m.setPaintProperty(TRACK_ENDS, 'circle-radius', ['match', ['get', 'kind'], 'start', 6, 5]);
-  m.setPaintProperty(TRACK_ENDS, 'circle-color', ['match', ['get', 'kind'], 'start', surface, accent]);
-  m.setPaintProperty(TRACK_ENDS, 'circle-stroke-color', ['match', ['get', 'kind'], 'start', accent, surface]);
 }
 
 function describe(v: VehicleView): string {
   return `${v.plate}: ${STATUS_LABEL[v.status]}`;
 }
 
-export default function FleetMap({ vehicles, selectedId, onSelect, track, trackCachedAt }: Props) {
+export default function FleetMap({ vehicles, selectedId, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef(new Map<string, { marker: maplibregl.Marker; el: HTMLButtonElement }>());
@@ -80,10 +32,6 @@ export default function FleetMap({ vehicles, selectedId, onSelect, track, trackC
   const theme = useTheme();
   const themeRef = useRef(theme);
   themeRef.current = theme;
-  const trackRef = useRef({ track, outdated: trackCachedAt !== null });
-  trackRef.current = { track, outdated: trackCachedAt !== null };
-  // `isStyleLoaded()` is also false while tiles load; only the style itself matters for adding layers.
-  const styleReady = useRef(false);
   // Camera follow is opt-in (button): by default the map never moves on its own. Once on, it
   // keeps the vehicle in view until the user moves the map by hand.
   const [following, setFollowing] = useState(false);
@@ -99,8 +47,6 @@ export default function FleetMap({ vehicles, selectedId, onSelect, track, trackC
     m.on('load', () => setMapError(false));
     // Only gestures and controls carry `originalEvent`; our own easeTo/flyTo/fitBounds do not.
     m.on('movestart', e => { if (e.originalEvent) setFollowing(false); });
-    // Fires on the first style and on every theme swap (custom layers do not survive setStyle).
-    m.on('style.load', () => { styleReady.current = true; drawTrack(m, trackRef.current.track, trackRef.current.outdated); });
     map.current = m;
     const current = markers.current;
     return () => {
@@ -109,7 +55,6 @@ export default function FleetMap({ vehicles, selectedId, onSelect, track, trackC
       m.remove();
       map.current = null;
       fitted.current = false;
-      styleReady.current = false;
     };
   }, []);
 
@@ -118,17 +63,8 @@ export default function FleetMap({ vehicles, selectedId, onSelect, track, trackC
   useEffect(() => {
     if (appliedTheme.current === theme) return;
     appliedTheme.current = theme;
-    // No diff: a full reload emits `style.load`, where the track is drawn again with the new accent.
-    styleReady.current = false;
     map.current?.setStyle(MAP_STYLE_URLS[theme], { diff: false });
   }, [theme]);
-
-  // The track is a history snapshot held by the dashboard (same reference between syncs), so this
-  // only runs on selection/range change, the first network load and deselection; not per reading.
-  const outdated = trackCachedAt !== null;
-  useEffect(() => {
-    if (map.current && styleReady.current) drawTrack(map.current, track, outdated);
-  }, [track, outdated]);
 
   // Incremental marker updates keyed by vehicle id (no full re-creation per sync).
   useEffect(() => {
@@ -206,9 +142,6 @@ export default function FleetMap({ vehicles, selectedId, onSelect, track, trackC
   return (
     <div className="map-wrap">
       <div ref={container} className="map" role="region" aria-label="Mapa de ubicación de vehículos" />
-      {trackCachedAt !== null && (track.start || track.end) && (
-        <p className="map-note map-note--track" role="status">Recorrido de la copia guardada ({formatFriendly(trackCachedAt)}): puede no estar actualizado.</p>
-      )}
       {followed?.latest && !mapError && (
         <button type="button" className="map-follow" aria-pressed={following} onClick={toggleFollow}
           title={following ? 'Pausar el seguimiento del vehículo' : 'Volver a centrar y seguir el vehículo'}>

@@ -1,4 +1,4 @@
-# Matriz de aceptación (pendiente de ejecutar)
+# Matriz de aceptación
 
 | ID | Pasos | Resultado esperado | Evidencia |
 |---|---|---|---|
@@ -12,6 +12,6 @@
 | R11 | Clonar repositorio limpio, seguir SETUP | Arranque reproducible, decisiones y límites explícitos | terminal |
 | R12 | dotnet test; pnpm typecheck; pnpm build | Verde, resultados registrados | CI |
 | R13 | Cronometrar video y verificar repo público sin secretos | <=5 min, envío antes del plazo | enlace |
-| R14 | Dev build Android, offline, push con app en background | Datos y sincronización; notificación solo admin | dispositivo |
+| R14 | Dev build Android, offline, push con app en background | Datos/sincronización; aviso push solo a Admin/SuperAdmin al crear alerta o accidente, con tipo y placa y sin serial, coordenadas ni lecturas; tap abre el vehículo y vuelve a consultar REST; operador sin registro; desactivar/logout revoca token. Envío best-effort, sin garantía de entrega | dispositivo + API |
 
 No marcar como aprobado sin evidencia. Ejecutar pruebas de vencimiento de token offline y cierre de sesión durante sincronización. No confundir polling con WebSocket; capturar conexión y eventos WS.

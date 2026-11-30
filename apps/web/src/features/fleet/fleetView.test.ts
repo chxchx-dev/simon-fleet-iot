@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert, Incident, Snapshot, Telemetry, Vehicle } from '@simon/contracts';
-import { accidentVehicles, alertedVehicles, canSeeAlerts, clockOffset, visibleIncidents, filterVehicles, sortByPriority, summarize, toChartPoints, toVehicleTrack, toVehicleViews, visibleAlerts, distanceMeters, shouldRecenter, EMPTY_TRACK, holdTrack, NO_TRACK, trackKey, type VehicleStatus, type VehicleView } from './fleetView';
+import { accidentVehicles, alertedVehicles, canSeeAlerts, clockOffset, visibleIncidents, filterVehicles, sortByPriority, summarize, toChartPoints, toVehicleViews, visibleAlerts, shouldRecenter, type VehicleStatus, type VehicleView } from './fleetView';
 
 const NOW = Date.parse('2026-11-28T12:00:00Z');
 const ctx = { nowMs: NOW, clockOffsetMs: 0, staleAfterSeconds: 60 };
@@ -116,58 +116,6 @@ describe('sortByPriority / filterVehicles', () => {
   });
 });
 
-describe('toVehicleTrack', () => {
-  // ~0.001° of latitude is ~111 m: consecutive points well under the 2 km limit.
-  const at = (minute: number, latitude: number, longitude = -74.08, vehicleId = 'v1') =>
-    reading(vehicleId, new Date(NOW + minute * 60_000).toISOString(), { latitude, longitude });
-
-  it('returns an empty track with fewer than two valid points', () => {
-    expect(toVehicleTrack([], 'v1')).toEqual(EMPTY_TRACK);
-    expect(toVehicleTrack([at(0, 4.65)], 'v1')).toEqual(EMPTY_TRACK);
-    expect(toVehicleTrack([at(0, 4.65), at(1, Number.NaN)], 'v1')).toEqual(EMPTY_TRACK);
-  });
-
-  it('orders readings chronologically, de-duplicates timestamps and marks start and end', () => {
-    const track = toVehicleTrack([at(2, 4.652), at(0, 4.65), at(1, 4.651), at(1, 4.651)], 'v1');
-    expect(track.segments).toHaveLength(1);
-    expect(track.segments[0].map(p => p.latitude)).toEqual([4.65, 4.651, 4.652]);
-    expect(track.start?.latitude).toBe(4.65);
-    expect(track.end?.latitude).toBe(4.652);
-  });
-
-  it('ignores readings of other vehicles and invalid rows', () => {
-    const track = toVehicleTrack([
-      at(0, 4.65), at(1, 4.651, -74.08, 'v2'), at(2, 4.652),
-      { ...at(3, 4.653), recordedAt: 'not-a-date' }, at(4, 95), at(5, 4.654, 200),
-    ], 'v1');
-    expect(track.segments).toHaveLength(1);
-    expect(track.segments[0].map(p => p.latitude)).toEqual([4.65, 4.652]);
-  });
-
-  it('splits the line on a jump of more than 2 km', () => {
-    // 0.03° of latitude is ~3.3 km.
-    const track = toVehicleTrack([at(0, 4.65), at(1, 4.651), at(2, 4.681), at(3, 4.682)], 'v1');
-    expect(track.segments.map(s => s.map(p => p.latitude))).toEqual([[4.65, 4.651], [4.681, 4.682]]);
-    expect(track.start?.latitude).toBe(4.65);
-    expect(track.end?.latitude).toBe(4.682);
-  });
-
-  it('splits the line when readings are more than 15 minutes apart, even at the same place', () => {
-    const track = toVehicleTrack([at(0, 4.65), at(1, 4.651), at(17, 4.6511), at(18, 4.652)], 'v1');
-    expect(track.segments).toHaveLength(2);
-  });
-
-  it('drops isolated points that cannot form a line but keeps start and end', () => {
-    const track = toVehicleTrack([at(0, 4.65), at(20, 4.651), at(21, 4.652)], 'v1');
-    expect(track.segments.map(s => s.length)).toEqual([2]);
-    expect(track.start?.t).toBe(NOW);
-  });
-
-  it('measures distance in meters', () => {
-    expect(distanceMeters({ latitude: 4.65, longitude: -74.08 }, { latitude: 4.66, longitude: -74.08 })).toBeCloseTo(1112, -1);
-  });
-});
-
 describe('shouldRecenter', () => {
   // Roughly a city-wide view: 0.1° wide, 0.08° tall.
   const view = { west: -74.13, south: 4.61, east: -74.03, north: 4.69 };
@@ -202,48 +150,6 @@ describe('shouldRecenter', () => {
     expect(shouldRecenter({ latitude: 4.65, longitude: Number.POSITIVE_INFINITY }, view)).toBe(false);
     expect(shouldRecenter({ latitude: 4.65, longitude: -74.08 }, { ...view, east: view.west })).toBe(false);
     expect(shouldRecenter({ latitude: 4.65, longitude: -74.08 }, { ...view, north: view.south - 1 })).toBe(false);
-  });
-});
-
-describe('holdTrack (path as a history snapshot, not redrawn per reading)', () => {
-  const at = (minute: number, latitude: number, vehicleId = 'v1') =>
-    reading(vehicleId, new Date(NOW + minute * 60_000).toISOString(), { latitude });
-  const first = [at(0, 4.65), at(1, 4.651)];
-  const k1 = trackKey('v1', 60);
-
-  it('builds the track once from network history and keeps it while new readings arrive', () => {
-    const held = holdTrack(NO_TRACK, k1, 'v1', first, true);
-    expect(held.complete).toBe(true);
-    expect(held.track.end?.latitude).toBe(4.651);
-    const later = holdTrack(held, k1, 'v1', [...first, at(2, 4.652)], true);
-    expect(later).toBe(held); // same reference: the map source is not touched
-  });
-
-  it('replaces a provisional (cached/empty) copy when the network history arrives, then freezes', () => {
-    const cached = holdTrack(NO_TRACK, k1, 'v1', first, false);
-    expect(cached.complete).toBe(false);
-    expect(holdTrack(cached, k1, 'v1', first, false)).toBe(cached); // same readings: no recompute
-    const network = holdTrack(cached, k1, 'v1', [...first, at(2, 4.652)], true);
-    expect(network).not.toBe(cached);
-    expect(network.track.end?.latitude).toBe(4.652);
-    expect(holdTrack(network, k1, 'v1', [...first, at(2, 4.652), at(3, 4.653)], true)).toBe(network);
-  });
-
-  it('rebuilds when the vehicle or the range changes', () => {
-    const held = holdTrack(NO_TRACK, k1, 'v1', first, true);
-    const range = holdTrack(held, trackKey('v1', 15), 'v1', [at(1, 4.651), at(2, 4.652)], true);
-    expect(range.key).toBe('v1:15');
-    expect(range.track.start?.latitude).toBe(4.651);
-    const other = holdTrack(range, trackKey('v2', 15), 'v2', [], false);
-    expect(other.track).toEqual(EMPTY_TRACK);
-    expect(other.complete).toBe(false);
-  });
-
-  it('never draws readings of another vehicle and clears on deselection', () => {
-    const held = holdTrack(NO_TRACK, trackKey('v2', 60), 'v2', first, true);
-    expect(held.track).toEqual(EMPTY_TRACK);
-    expect(holdTrack(held, null, null, [], false)).toBe(NO_TRACK);
-    expect(holdTrack(NO_TRACK, null, null, [], false)).toBe(NO_TRACK);
   });
 });
 

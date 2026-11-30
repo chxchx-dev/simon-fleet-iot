@@ -1,6 +1,6 @@
 # Requisitos de la prueba Simon Movilidad
 
-Fuente: Prueba Técnica Desarrollador II - Simon Movilidad.pdf, 2 páginas. Resumen de requisitos, no copia del PDF.
+Resumen de los requisitos de la Prueba Técnica Desarrollador II - Simon Movilidad.
 
 | ID | Requisito | Prioridad |
 |---|---|---|
@@ -19,4 +19,13 @@ Fuente: Prueba Técnica Desarrollador II - Simon Movilidad.pdf, 2 páginas. Resu
 | R13 | Repositorio público y video <=5 min en 72 h | P0 |
 | R14 | Mobile réplica del dashboard, push y sincronización offline | P1 opcional |
 
-Las decisiones de tecnologías específicas, simulador, arquitectura, CI y roles Admin/Operator son propuestas de solución; no requisitos adicionales del evaluador.
+## Stack
+
+| Capa | Tecnología |
+|---|---|
+| API | .NET 10, Minimal APIs, EF Core, SignalR |
+| Base de datos | PostgreSQL 17 |
+| Web | Next.js, React, MapLibre, Recharts |
+| Mobile | Expo (React Native), SQLite, SecureStore |
+| Simulador | C# |
+| Infraestructura | Docker Compose, GitHub Actions, monorepo pnpm |

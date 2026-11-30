@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, useWindowDimensions, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, Bell, Circle, CircleDot, LogOut, Moon, Spline, Sun } from 'lucide-react-native';
+import { ArrowLeft, Bell, LogOut, Moon, Sun } from 'lucide-react-native';
 import type { Session } from '@simon/contracts';
 import type { ScrollViewInstance } from 'react-native';
 import { useAlertNotifications } from './useAlertNotifications';
+import { usePushNotifications } from './usePushNotifications';
 import { useFleetSync, type Link } from './useFleetSync';
 import { FleetMap, markerColor } from './FleetMap';
 import { VehicleDetail } from './VehicleDetail';
 import { useHistory } from './useHistory';
-import { holdTrack, NO_TRACK } from '../lib/track';
 import { SyncButton } from './SyncButton';
 import { RoadsArt } from './RoadsArt';
 import { BrandLogo } from './BrandLogo';
@@ -16,16 +16,16 @@ import { ageSeconds, formatAge, formatFriendly, isStale } from '../lib/time';
 import { STALE_AFTER_SECONDS } from '../lib/config';
 import { radius, useTheme, type Palette } from '../theme';
 
-const NO_READINGS: never[] = [];
 
 type Filter = 'all' | 'alert' | 'stale' | 'ok';
+type RowStatus = 'accident' | 'alert' | 'stale' | 'ok';
 const FILTER_LABEL: Record<Filter, string> = { all: 'Todos', alert: 'Alertas', stale: 'Obsoletos', ok: 'Reportando' };
 const LEGEND: { label: string; color: 'ok' | 'stale' | 'alert'; admin?: boolean }[] = [
   { label: 'Activo', color: 'ok' },
   { label: 'Obsoleto', color: 'stale' },
   { label: 'Alerta', color: 'alert', admin: true },
 ];
-const RANK = { alert: 0, stale: 1, ok: 2 } as const;
+const RANK: Record<RowStatus, number> = { accident: 0, alert: 1, stale: 2, ok: 3 };
 
 const LINK_TEXT: Record<Link, string> = { live: 'En vivo', reconnecting: 'Reconectando…', offline: 'Sin conexión · datos guardados' };
 const LINK_COLOR: Record<Link, 'ok' | 'stale' | 'alert'> = { live: 'ok', reconnecting: 'stale', offline: 'alert' };
@@ -36,6 +36,8 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
   const s = useMemo(() => makeStyles(colors), [colors]);
   const { height: winH } = useWindowDimensions();
   const fleet = useFleetSync(session, onUnauthorized);
+  const [pendingOpenId, setPendingOpenId] = useState<string | null>(null);
+  const push = usePushNotifications(session, fleet.refresh, setPendingOpenId);
   const [menu, setMenu] = useState<'none' | 'alerts' | 'user'>('none');
   const [tab, setTab] = useState<'map' | 'list'>('map');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -44,18 +46,10 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
 
   const vehicles = fleet.snapshot?.vehicles ?? [];
   const alerts = fleet.snapshot?.alerts ?? [];
+  // Open accidents (the API sends them to admins only; operators get an empty list).
+  const incidents = useMemo(() => (fleet.snapshot?.incidents ?? []).filter((i) => !i.resolvedAt), [fleet.snapshot]);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
-  // One request feeds both the charts and the map path. The path is a history snapshot: built once
-  // per vehicle (from network data when it arrives) and not redrawn on every sync; the pin carries
-  // the live position. Readings of a previous vehicle are never used.
   const history = useHistory(session, selected?.id ?? null, fleet.syncedAt ?? 0);
-  const selectedKey = selected?.id ?? null;
-  const ownHistory = selectedKey !== null && history.vehicleId === selectedKey;
-  const [heldTrack, setHeldTrack] = useState(NO_TRACK);
-  const nextTrack = holdTrack(heldTrack, selectedKey, ownHistory ? history.points : NO_READINGS, ownHistory && !history.fromCache);
-  if (nextTrack !== heldTrack) setHeldTrack(nextTrack); // adjust state during render (React pattern), no effect round-trip
-  const track = nextTrack.track;
-  const trackSavedAt = !nextTrack.complete && ownHistory && history.fromCache ? history.savedAt : null;
 
   const stale = vehicles.filter((v) => v.latest && isStale(v.latest.recordedAt, nowMs, STALE_AFTER_SECONDS)).length;
   const reporting = vehicles.filter((v) => v.latest).length - stale;
@@ -74,15 +68,15 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
 
   // Most urgent first; matching is on plate only (never on the real device id).
   const rows = useMemo(() => {
-    const status = (v: (typeof vehicles)[number]): keyof typeof RANK =>
-      alerts.some((a) => a.vehicleId === v.id && !a.resolvedAt) ? 'alert' : isStale(v.latest?.recordedAt, nowMs, STALE_AFTER_SECONDS) ? 'stale' : 'ok';
+    const status = (v: (typeof vehicles)[number]): RowStatus =>
+      incidents.some((i) => i.vehicleId === v.id) ? 'accident' : alerts.some((a) => a.vehicleId === v.id && !a.resolvedAt) ? 'alert' : isStale(v.latest?.recordedAt, nowMs, STALE_AFTER_SECONDS) ? 'stale' : 'ok';
     const q = query.trim().toLowerCase();
     return vehicles
       .map((v) => ({ v, st: status(v) }))
-      .filter(({ v, st }) => (filter === 'all' || filter === st) && (q === '' || v.plate.toLowerCase().includes(q)))
+      .filter(({ v, st }) => (filter === 'all' || filter === st || (filter === 'alert' && st === 'accident')) && (q === '' || v.plate.toLowerCase().includes(q)))
       .sort((a, b) => RANK[a.st] - RANK[b.st] || a.v.plate.localeCompare(b.v.plate));
-  }, [vehicles, alerts, nowMs, filter, query]);
-  const statusLabel = { alert: 'Alerta', stale: 'Obsoleto', ok: 'Reportando' } as const;
+  }, [vehicles, alerts, incidents, nowMs, filter, query]);
+  const statusLabel = { accident: 'Accidente · detenido', alert: 'Alerta', stale: 'Obsoleto', ok: 'Reportando' } as const;
 
   // On the map tab the map stays on screen (top of the scroll) with the detail below it;
   // scrolling to the detail would leave only a sliver of the map and hide the vehicle.
@@ -91,6 +85,15 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
     if (id) setTimeout(() => scroller.current?.scrollTo({ y: Math.max((onTab === 'map' ? mapY.current : detailY.current) - 8, 0), animated: true }), 150);
     else scroller.current?.scrollTo({ y: 0, animated: true });
   };
+
+  // A tapped push names a vehicle. On a cold start the snapshot is not loaded yet, so the id waits until the (re-fetched, authorized) data contains it.
+  useEffect(() => {
+    if (!pendingOpenId || !vehicles.some((v) => v.id === pendingOpenId)) return;
+    setTab('map');
+    setMenu('none');
+    select(pendingOpenId, 'map');
+    setPendingOpenId(null);
+  });
 
   return (
     <SafeAreaView style={s.root}>
@@ -169,6 +172,15 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
                 </View>
                 <Text style={s.muted}>Conexión: {LINK_TEXT[fleet.link]}</Text>
                 <Text style={s.muted}>{fleet.syncedAt ? `Última sincronización ${formatFriendly(fleet.syncedAt, nowMs)}` : 'Sin sincronizar'}</Text>
+                {push.isAdmin ? (
+                  <>
+                    <Pressable style={s.menuBtn} disabled={push.busy} onPress={() => void (push.enabled ? push.disable() : push.enable())} accessibilityRole="button">
+                      <Bell size={16} color={colors.text} />
+                      <Text style={s.logout}>{push.busy ? 'Configurando…' : push.enabled ? 'Desactivar notificaciones push' : 'Activar notificaciones push'}</Text>
+                    </Pressable>
+                    <Text style={s.muted}>{push.message ?? 'Avisa de combustible bajo y accidentes; al tocar el aviso se abre el vehículo en el mapa.'}</Text>
+                  </>
+                ) : null}
                 <Pressable style={s.menuBtn} onPress={toggle}>{mode === 'dark' ? <Sun size={16} color={colors.text} /> : <Moon size={16} color={colors.text} />}<Text style={s.logout}>{mode === 'dark' ? 'Tema claro' : 'Tema oscuro'}</Text></Pressable>
                 <Pressable style={[s.menuBtn, s.menuBtnDanger]} onPress={() => { setMenu('none'); onLogout(); }}><LogOut size={16} color={colors.alert} /><Text style={[s.logout, { color: colors.alert }]}>Cerrar sesión</Text></Pressable>
               </>
@@ -183,6 +195,7 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
           <Tile s={s} label="Reportando" value={Math.max(reporting, 0)} accent={colors.ok} />
           <Tile s={s} label="Obsoletos" value={stale} accent={colors.yellow} />
           {isAdmin ? <Tile s={s} label="Alertas" value={alerts.length} accent={colors.alert} /> : null}
+          {isAdmin ? <Tile s={s} label="Accidentes" value={incidents.length} accent={colors.alert} /> : null}
         </View>
 
         <View style={s.toolbar}>
@@ -197,23 +210,11 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
             {LEGEND.filter((l) => !l.admin || isAdmin).map((l) => (
               <View key={l.label} style={s.legendItem}><View style={[s.dot, { backgroundColor: colors[l.color] }]} /><Text style={s.muted}>{l.label}</Text></View>
             ))}
-            {track.start ? (
-              <>
-                <View style={s.legendItem}><Spline size={13} color={colors.accent} /><Text style={s.muted}>Recorrido</Text></View>
-                <View style={s.legendItem}><Circle size={13} color={colors.accent} /><Text style={s.muted}>Inicio</Text></View>
-                <View style={s.legendItem}><CircleDot size={13} color={colors.accent} /><Text style={s.muted}>Actual</Text></View>
-              </>
-            ) : null}
           </View> : null}
         </View>
         {tab === 'map' ? (
           <View onLayout={(e) => { mapY.current = e.nativeEvent.layout.y; }} style={[s.mapBox, { height: Math.max(260, Math.round(winH * 0.4)) }]}>
-            <FleetMap vehicles={vehicles} alerts={alerts} selectedId={selectedId} nowMs={nowMs} onSelect={select} track={track} trackOutdated={trackSavedAt !== null} />
-            {trackSavedAt !== null && track.start ? (
-              <View style={s.mapNote} accessibilityRole="text">
-                <Text style={s.mapNoteText}>Recorrido de la copia guardada ({formatFriendly(trackSavedAt, nowMs)}): puede no estar actualizado.</Text>
-              </View>
-            ) : null}
+            <FleetMap vehicles={vehicles} alerts={alerts} incidents={incidents} selectedId={selectedId} nowMs={nowMs} onSelect={select} />
             {selected ? (
               <Pressable onPress={() => select(null)} style={s.mapBack} accessibilityRole="button" accessibilityLabel="Ver toda la flota">
                 <ArrowLeft size={14} color={colors.text} /><Text style={s.logout}>Toda la flota</Text>
@@ -238,7 +239,7 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
           <View style={{ gap: 12 }}>
             {rows.map(({ v, st }) => (
               <Pressable key={v.id} style={[s.row, v.id === selectedId && s.rowOn]} onPress={() => select(v.id)}>
-                <View style={[s.dot, { backgroundColor: markerColor(v, alerts, nowMs, colors) }]} />
+                <View style={[s.dot, { backgroundColor: markerColor(v, alerts, nowMs, colors, incidents) }]} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.rowTitle}>{v.plate}</Text>
                   <Text style={s.muted}>{statusLabel[st]}{v.latest ? ` · hace ${Math.max(0, Math.round((nowMs - Date.parse(v.latest.recordedAt)) / 1000))} s` : ' · sin lecturas'}</Text>
@@ -252,7 +253,7 @@ export function Dashboard({ session, onLogout, onUnauthorized }: { session: Sess
         {selected ? (
           <View onLayout={(e) => { detailY.current = e.nativeEvent.layout.y; }} style={{ gap: 8 }}>
             <Pressable onPress={() => select(null)} hitSlop={8} style={s.closeBtn}><ArrowLeft size={14} color={colors.text} /><Text style={s.logout}>Volver a todos los vehículos</Text></Pressable>
-            <VehicleDetail vehicle={selected} alerts={alerts} nowMs={nowMs} history={history} />
+            <VehicleDetail vehicle={selected} alerts={alerts} incidents={incidents} nowMs={nowMs} history={history} />
           </View>
         ) : (
           <Text style={s.hint}>{vehicles.length ? 'Selecciona un vehículo en el mapa o en la flota.' : 'Sin datos todavía.'}</Text>
@@ -315,8 +316,6 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
   tabOn: { backgroundColor: colors.accent },
   tabText: { color: colors.text, fontWeight: '700' },
   mapBack: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: radius.pill, paddingVertical: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border },
-  mapNote: { position: 'absolute', left: 10, right: 10, bottom: 10, backgroundColor: colors.card, borderRadius: 10, borderWidth: 1, borderLeftWidth: 4, borderColor: colors.stale, paddingVertical: 6, paddingHorizontal: 10 },
-  mapNoteText: { color: colors.text, fontSize: 12 },
   mapBox: { height: 300, borderRadius: radius.card, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: 'transparent' },
   rowOn: { borderColor: colors.accent },

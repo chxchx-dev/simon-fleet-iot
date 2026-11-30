@@ -5,6 +5,7 @@ import { clearCache } from './lib/cache';
 import { endSession, loadSession, saveSession } from './features/sessionStore';
 import { LoginScreen } from './features/LoginScreen';
 import { Dashboard } from './features/Dashboard';
+import { revokeOldPushForOperator, revokePushBeforeLogout } from './features/pushNotifications';
 import { ThemeProvider, useTheme } from './theme';
 
 export default function App() {
@@ -18,9 +19,16 @@ function Root() {
 
   useEffect(() => { void loadSession().then((s) => { setSession(s); setReady(true); }); }, []);
 
-  const logout = useCallback(async () => { setSession(null); await endSession(); }, []);
+  const logout = useCallback(async () => {
+    if (session) await revokePushBeforeLogout(session);
+    setSession(null);
+    await endSession();
+  }, [session]);
 
   const login = useCallback(async (next: Session) => {
+    if (!(next.role === 'Admin' || next.role === 'SuperAdmin') && !(await revokeOldPushForOperator(next))) {
+      throw new Error('push-revoke-failed');
+    }
     // Never reuse cached data from another identity.
     await clearCache();
     await saveSession(next);

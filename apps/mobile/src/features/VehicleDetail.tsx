@@ -1,15 +1,15 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { Alert, Vehicle } from '@simon/contracts';
+import type { Alert, Incident, Vehicle } from '@simon/contracts';
 import type { HistoryState } from './useHistory';
 import { LineChart } from './LineChart';
-import { CheckCircle2, Clock, Cpu, Fuel, Gauge, MapPin, Thermometer, Timer, type LucideIcon } from 'lucide-react-native';
+import { CheckCircle2, Clock, Siren, Cpu, Fuel, Gauge, MapPin, Thermometer, Timer, type LucideIcon } from 'lucide-react-native';
 import { ageSeconds, formatAge, formatFriendly, isStale } from '../lib/time';
 import { STALE_AFTER_SECONDS } from '../lib/config';
 import { radius, useTheme, type Palette } from '../theme';
 
-export function VehicleDetail({ vehicle, alerts, nowMs, history }: {
-  vehicle: Vehicle; alerts: Alert[]; nowMs: number; history: HistoryState;
+export function VehicleDetail({ vehicle, alerts, incidents = [], nowMs, history }: {
+  vehicle: Vehicle; alerts: Alert[]; incidents?: Incident[]; nowMs: number; history: HistoryState;
 }) {
   const { colors } = useTheme();
   const s = useMemo(() => makeStyles(colors), [colors]);
@@ -17,8 +17,11 @@ export function VehicleDetail({ vehicle, alerts, nowMs, history }: {
   const stale = isStale(l?.recordedAt, nowMs, STALE_AFTER_SECONDS);
   const alert = alerts.find((a) => a.vehicleId === vehicle.id && !a.resolvedAt);
 
+  const incident = incidents.find((i) => i.vehicleId === vehicle.id && !i.resolvedAt);
   const ageText = l ? formatAge(ageSeconds(l.recordedAt, nowMs)) : '';
-  const callout = !l
+  const callout = incident
+    ? { color: colors.alert, Icon: Siren, title: 'Accidente reportado.', body: ` Operación detenida desde ${formatFriendly(incident.createdAt, nowMs)} hasta que un administrador lo resuelva.` }
+    : !l
     ? { color: colors.stale, Icon: Clock, title: 'Sin telemetría.', body: ' Este vehículo aún no ha enviado datos.' }
     : alert
       ? { color: colors.alert, Icon: Fuel, title: 'Combustible bajo.', body: ` Autonomía estimada de ${alert.autonomyMinutes.toFixed(0)} min; conviene reabastecer pronto.` }

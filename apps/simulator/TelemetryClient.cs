@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 
 namespace Simon.Fleet.Simulator;
 
-public enum Outcome { Accepted, Late, Duplicate, Rejected, UnknownDevice, Unauthorized, Error }
+public enum Outcome { Accepted, Late, Duplicate, Rejected, UnknownDevice, Unauthorized, Halted, Error }
 
 public sealed record SendResult(Outcome Outcome, string? Alert, string? Detail);
 
@@ -50,6 +50,7 @@ public sealed class TelemetryClient : IDisposable
                 case HttpStatusCode.BadRequest: return new SendResult(Outcome.Rejected, null, await response.Content.ReadAsStringAsync(ct));
                 case HttpStatusCode.NotFound: return new SendResult(Outcome.UnknownDevice, null, null);
                 case HttpStatusCode.Unauthorized: return new SendResult(Outcome.Unauthorized, null, null);
+                case HttpStatusCode.Conflict: return new SendResult(Outcome.Halted, null, "vehicle halted by an open incident");
                 default: return new SendResult(Outcome.Error, null, $"HTTP {(int)response.StatusCode}");
             }
         }

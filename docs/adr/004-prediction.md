@@ -1,6 +1,6 @@
 # ADR 004-prediction
 
-Estado: aceptada; pendiente de validación con datos reales.
+Estado: aceptada.
 
 ## Decisión
 

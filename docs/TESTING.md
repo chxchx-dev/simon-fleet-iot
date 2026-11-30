@@ -1,6 +1,6 @@
 # Estrategia de pruebas
 
-Este documento distingue lo que existe hoy de lo pendiente. No se listan pruebas inexistentes como hechas.
+Niveles de prueba, qué cubre cada uno y cómo ejecutarlos.
 
 ## Niveles
 
@@ -13,7 +13,7 @@ Este documento distingue lo que existe hoy de lo pendiente. No se listan pruebas
 | Integración API + PostgreSQL real | Login admin/operador/incorrecto, snapshot enmascarado y sin alertas para operador, `/alerts` 401/403/200, ingesta persistida y recuperada tras reiniciar el host, duplicado sin fila nueva, inválido 400, JSON malformado 400, dispositivo desconocido 404, clave de dispositivo incorrecta/ausente 401, 10 L a 8 L en 10 min crea alerta de ~40 min, lectura tardía solo guarda histórico, recarga resuelve la alerta, 20 ingestas simultáneas (mismo evento: 1 fila; eventos distintos: 20 filas), histórico `from`/`to`/`limit` y validaciones, `/health`, migración y datos demo | xUnit + `WebApplicationFactory` + Testcontainers.PostgreSql (`postgres:17-alpine`), una base de datos nueva por prueba (`Postgres/*`), `[Trait("Category","Integration")]` | Existe: 20 pruebas pasan (2026-11-28) |
 | Smoke | Salud, auth, roles, enmascarado, ingesta, duplicado (200), alerta, histórico (limit/from/to, 400/404), dato tardío, dispositivo desconocido, combustible inválido y clave de dispositivo incorrecta contra la pila Docker | `scripts/smoke.py` | Existe: ejecutado con éxito (ver `docs/TESTING.md`) |
 | E2E web | Login correcto/incorrecto, token fuera de localStorage, vista admin vs operador (ID real, alertas, enmascarado en UI, storage y respuestas REST), `/alerts` 403 para operador y 401 sin token, limpieza de caché al logout y al cambiar de identidad, recarga sin red desde el service worker con datos fechados, pérdida y recuperación de conexión | Playwright (`apps/web/e2e`, Chromium) contra la pila Docker | Existe: 12 pruebas pasan (2026-11-29), incluido el panel de simulación del super administrador (accidente, y ausencia del panel para admin y operador) |
-| Mobile | Lógica pura (`time`, `syncPolicy`, `follow`, `track`): vitest, 17 pruebas. Pantallas, mapa y SQLite offline | Manual documentado en dispositivo (Expo Go) | `pnpm --filter @simon/mobile test`; sin pruebas de interfaz automáticas |
+| Mobile | Lógica pura (`time`, `syncPolicy`, `follow`): vitest, 11 pruebas. Pantallas, mapa y SQLite offline | Manual en dispositivo Android (development build) | `pnpm --filter @simon/mobile test`; sin pruebas de interfaz automáticas |
 
 ## Cómo ejecutar
 

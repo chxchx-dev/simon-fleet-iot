@@ -9,14 +9,14 @@ Sistema de monitoreo IoT para flotas vehiculares: ingesta de telemetría (GPS, c
 - **Privacidad**: los operadores ven el ID de dispositivo enmascarado (`DEV-****-XC54`) y no reciben alertas por REST, WebSocket ni caché.
 - **Alertas predictivas** solo para administradores, con ventana de lecturas, histéresis y recuperación por recarga.
 - **Dashboard web** (Next.js, MapLibre, Recharts) con caché local con caducidad, recarga sin red mediante service worker y aviso de datos desactualizados.
-- **Sincronización ligera**: un aviso en tiempo real espera 1,5 s antes de consultar, el sondeo es lento con el WebSocket conectado y se pausa con la pestaña oculta. El recorrido del vehículo seleccionado se dibuja como historial, sin seguirlo en vivo.
-- **App móvil** (Expo, Android): mapa, históricos, caché SQLite y la misma identidad visual que la web.
+- **Sincronización ligera**: un aviso en tiempo real espera 1,5 s antes de consultar, el sondeo es lento con el WebSocket conectado y se pausa con la pestaña oculta.
+- **App móvil** (Expo, Android): mapa, históricos, caché SQLite, notificaciones push para administradores y la misma identidad visual que la web.
 - **Simulador** de telemetría con escenarios reproducibles (`normal`, `low-fuel`, `refuel`, `duplicate`, `disconnected`, `out-of-order`, `recovery`, `invalid`) sobre una red de avenidas de Bogotá con geometría real de calles: cada vehículo encadena viajes A → B → C y deja su trazado en el histórico.
 
 ## Inicio rápido
 
 ```bash
-cp .env.example .env
+cp .env.example .env   # completa los secretos vacíos (ver SETUP.md)
 docker compose up --build -d postgres api web
 docker compose --profile demo up --build simulator
 ```
@@ -27,7 +27,7 @@ docker compose --profile demo up --build simulator
 - Operador: `operator@demo.local` / valor de `DEMO_OPERATOR_PASSWORD`.
 - Super administrador (solo pruebas, opcional): `super@demo.local` / `DEMO_SUPERADMIN_PASSWORD`; abre el panel de simulación (combustible bajo, recarga, accidente) y requiere `SIMULATION_ENABLED=true`.
 
-Los valores de `.env.example` son públicos y exclusivos de demostración local. No exponer la instalación a Internet. La guía completa está en [SETUP.md](SETUP.md).
+`.env.example` es solo una plantilla: los secretos van vacíos y se generan localmente (ejemplos en el propio archivo). `.env` no se versiona. La instalación está pensada para uso local y no debe exponerse a Internet. Guía completa en [SETUP.md](SETUP.md).
 
 ## Pruebas
 
@@ -51,7 +51,7 @@ apps/simulator/  Generador C# de telemetría
 packages/        Contratos, cliente REST y cliente SignalR
 infra/docker/    Imágenes de contenedor
 scripts/         Smoke test de la API
-docs/            Requisitos, ADR, pruebas, aceptación y guion del video
+docs/            Requisitos, ADR, pruebas y aceptación
 ```
 
 ## Documentación

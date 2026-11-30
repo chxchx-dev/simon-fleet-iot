@@ -15,7 +15,7 @@ import { VehicleDetail } from './components/VehicleDetail';
 import { VehicleList } from './components/VehicleList';
 import { SimulationPanel } from './components/SimulationPanel';
 import { createFleetData } from './fleetData';
-import { accidentVehicles, alertedVehicles, canSeeAlerts, filterVehicles, holdTrack, NO_TRACK, sortByPriority, summarize, toVehicleViews, trackKey, type StatusFilter } from './fleetView';
+import { accidentVehicles, alertedVehicles, canSeeAlerts, filterVehicles, sortByPriority, summarize, toVehicleViews, type StatusFilter } from './fleetView';
 import { canSimulate } from './simulation';
 import { useAlertNotifications } from './useAlertNotifications';
 import { useFleetSync } from './useFleetSync';
@@ -24,7 +24,6 @@ import { useVehicleHistory } from './useVehicleHistory';
 // MapLibre touches `window`; load it on the client only.
 const FleetMap = dynamic(() => import('./components/FleetMap'), { ssr: false, loading: () => <div className="map map--loading">Cargando mapa…</div> });
 
-const NO_READINGS: never[] = [];
 
 /** Scrolls so `el` starts right under the sticky top bar (its height varies when it wraps on narrow screens). */
 function scrollBelowTopBar(el: HTMLElement | null): void {
@@ -63,16 +62,6 @@ export default function Dashboard({ session, onLogout }: Props) {
   const notifications = useAlertNotifications(alerted, accidents, sync.snapshot !== null);
   const selected = vehicles.find(v => v.id === selectedId) ?? null;
   const history = useVehicleHistory(data, selected?.id ?? null, rangeMinutes, selected?.latest?.recordedAt ?? null);
-  // Same readings as the charts (no extra request). The path is a history snapshot: built once per
-  // vehicle + range (from network data when it arrives) and not redrawn on every new reading;
-  // the marker carries the live position. Readings of a previous vehicle/range are never used.
-  const selectedKey = selected ? trackKey(selected.id, rangeMinutes) : null;
-  const ownReadings = history.key === selectedKey ? history.readings : NO_READINGS;
-  const [heldTrack, setHeldTrack] = useState(NO_TRACK);
-  const nextTrack = holdTrack(heldTrack, selectedKey, selected?.id ?? null, ownReadings, history.key === selectedKey && history.source === 'network');
-  if (nextTrack !== heldTrack) setHeldTrack(nextTrack); // adjust state during render (React pattern), no effect round-trip
-  const track = nextTrack.track;
-  const trackCachedAt = !nextTrack.complete && history.key === selectedKey && history.source === 'cache' ? history.cachedAt : null;
   // Selecting from the list/map/alerts must visibly lead somewhere: bring the map (top) into view,
   // with the detail right below it; scrolling to the detail would push the map off screen.
   const hadSelection = useRef(false);
@@ -161,8 +150,8 @@ export default function Dashboard({ session, onLogout }: Props) {
 
           <section ref={mapRef} className="panel map-panel" aria-labelledby="map-title">
             <h2 id="map-title">Ubicación de flota</h2>
-            <FleetMap vehicles={vehicles} selectedId={selectedId} onSelect={setSelectedId} track={track} trackCachedAt={trackCachedAt} />
-            <MapLegend showAlerts={isAdmin} showTrack={track.start !== null} />
+            <FleetMap vehicles={vehicles} selectedId={selectedId} onSelect={setSelectedId} />
+            <MapLegend showAlerts={isAdmin} />
             <p className="muted small">Posiciones de la última lectura conocida. El mapa base requiere conexión.</p>
           </section>
           <div className="detail-anchor">

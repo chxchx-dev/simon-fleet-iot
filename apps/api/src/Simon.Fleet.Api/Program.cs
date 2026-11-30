@@ -26,6 +26,14 @@ builder.Services.AddScoped<IIngestionGateway,IngestionGateway>();
 builder.Services.AddScoped<TelemetryIngestionService>();
 builder.Services.AddScoped<FleetQueryService>();
 builder.Services.AddScoped<IIncidentStore,IncidentStore>();
+builder.Services.AddScoped<IPushSubscriptionStore,PushSubscriptionStore>();
+builder.Services.AddScoped<PushSubscriptionService>();
+builder.Services.AddHttpClient<IPushNotificationSender,ExpoPushNotificationSender>((sp,client)=>{
+    client.BaseAddress=new Uri("https://exp.host/--/api/v2/");
+    client.Timeout=TimeSpan.FromSeconds(8);
+    var accessToken=sp.GetRequiredService<IConfiguration>()["Push:ExpoAccessToken"];
+    if(!string.IsNullOrWhiteSpace(accessToken)) client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",accessToken);
+});
 builder.Services.AddScoped<SimulationService>();
 builder.Services.AddAuthentication("ManualJwt").AddScheme<AuthenticationSchemeOptions,JwtHandler>("ManualJwt",_=>{});
 builder.Services.AddAuthorization();
@@ -48,6 +56,7 @@ if(app.Environment.IsDevelopment() && config.GetValue<bool>("Demo:Enabled")) {
 }
 app.MapGet("/health",async (FleetDb db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.Ok(new {status="ok"}):Results.StatusCode(503));
 app.MapFleetApi(deviceKey);
+app.MapPushEndpoints();
 if(config.GetValue<bool>("Simulation:Enabled")) app.MapSimulationApi();
 app.MapHub<FleetHub>(FleetHub.Path,o=>o.CloseOnAuthenticationExpiration=true).RequireAuthorization();
 app.Run();

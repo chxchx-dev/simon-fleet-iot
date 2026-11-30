@@ -6,7 +6,9 @@ Docker Engine + Compose v2; Git; Node >=22 (`.nvmrc`) + Corepack/pnpm 10; .NET S
 
 ```bash
 cp .env.example .env
-# Ajusta los valores si es necesario. No uses valores demo en Internet.
+# Completa en .env los valores vacíos (secretos y contraseñas). Ejemplos de generación:
+#   openssl rand -hex 16        # POSTGRES_PASSWORD, DEVICE_API_KEY y contraseñas demo
+#   openssl rand -base64 48     # JWT_SECRET (mínimo 32 bytes)
 docker compose config --quiet
 docker compose up --build -d postgres api web
 docker compose logs -f api
@@ -68,20 +70,44 @@ El simulador mueve la flota por una red de avenidas de Bogotá con geometría re
 | `recovery` | Pierde conexión (ticks 4–9), guarda las lecturas y las reenvía en orden | Todas `accepted` |
 | `invalid` | Cada 3 ticks envía una lectura inválida | `400` |
 
-Variables opcionales: `VEHICLES` (por defecto 8, los de la semilla demo), `INTERVAL_SECONDS` (3), `SEED` (42), `MAX_TICKS` (0 = sin fin) y `MOTION_SCALE` (8; mayor a 1 solo acelera el desplazamiento en el mapa, no la velocidad ni el consumo reportados). Sin Docker: `SCENARIO=recovery MAX_TICKS=20 DEVICE_API_KEY=... dotnet run --project apps/simulator`.
+Variables opcionales: `VEHICLES` (por defecto 8, los de la demo), `INTERVAL_SECONDS` (3), `SEED` (42), `MAX_TICKS` (0 = sin fin) y `MOTION_SCALE` (8; mayor a 1 solo acelera el desplazamiento en el mapa, no la velocidad ni el consumo reportados). Sin Docker: `SCENARIO=recovery MAX_TICKS=20 DEVICE_API_KEY=... dotnet run --project apps/simulator`.
 
 El smoke inserta telemetría demo y modifica la base de datos; no correr contra producción. Detén el simulador antes del smoke para evitar carreras en las lecturas. Utiliza base de datos limpia si quieres verificar predicción y alerta de forma determinista.
 
-## Mobile (Expo Go)
+## Mobile (Android)
 
-Con la pila Docker arriba y el teléfono en la misma red Wi-Fi (Expo Go instalado, compatible con SDK 58):
+Con la pila Docker arriba y el teléfono en la misma red Wi-Fi. Las pantallas se ven con Expo Go (SDK 58); las notificaciones push requieren un development build (ver más abajo):
 
 ```bash
 cp apps/mobile/.env.example apps/mobile/.env   # EXPO_PUBLIC_API_URL=http://<IP-LAN-del-equipo>:8080
 pnpm --filter @simon/mobile start               # expo start --go; escanea el QR con Expo Go
 ```
 
-El equipo debe permitir los puertos 8080 (API) y 8081 (Metro) en su firewall. Emulador Android: `http://10.0.2.2:8080`. El mapa es nativo (`react-native-maps`; en Expo Go usa Google Maps en Android). La sesión se guarda en SecureStore y la caché (snapshot e históricos, caducidad de 24 h) en SQLite; ambas se borran al cerrar sesión o cambiar de usuario. HTTP en claro solo es aceptable en desarrollo local. El push real requiere un development build (no funciona en Expo Go) y aún no está implementado. No se promete compatibilidad iOS sin probarla.
+El equipo debe permitir los puertos 8080 (API) y 8081 (Metro) en su firewall. Emulador Android: `http://10.0.2.2:8080`. El mapa usa Leaflet con teselas de OpenStreetMap dentro de una WebView (necesita red; sin ella no se ven las teselas). La sesión se guarda en SecureStore y la caché (snapshot e históricos, caducidad de 24 h) en SQLite; ambas se borran al cerrar sesión o cambiar de usuario. HTTP en claro solo es aceptable en desarrollo local. El push remoto en Android necesita un development build (Expo Go no lo soporta desde SDK 53). Solo se ha probado Android.
+
+### Preparar push remoto Android
+
+El backend usa Expo Push Service; Firebase aporta las credenciales FCM v1 que Expo necesita para enviar a Android.
+
+1. En Firebase Console, registra una aplicación Android con el package exacto `com.demo.simonfleet` (igual a `apps/mobile/app.json`) y descarga `google-services.json` en `apps/mobile/` (git lo ignora). Contiene configuración pública de la app; no uses aquí la clave privada de la cuenta de servicio. `app.config.js` lo toma de la variable `GOOGLE_SERVICES_JSON` en EAS Build y, en local, del archivo. Súbelo a EAS una vez, porque EAS no sube archivos ignorados por git:
+
+```bash
+cd apps/mobile
+npx eas-cli env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility sensitive --environment development
+```
+2. En Firebase Console, abre **Project settings → Service accounts** y genera una clave JSON de cuenta de servicio para FCM v1. Desde `apps/mobile`, carga esa clave en EAS con `npx eas-cli credentials` → Android → Google Service Account → FCM V1. Mantén esa clave fuera del repositorio y no la compartas por chat.
+3. En `apps/mobile`, ejecuta `npx eas-cli init` e inicia sesión con tu cuenta Expo. Esto crea/vincula el proyecto EAS y escribe `extra.eas.projectId` en `app.json`.
+4. Crea el APK de desarrollo y arranca Metro:
+
+```bash
+cd apps/mobile
+npx eas-cli build --platform android --profile development
+pnpm --filter @simon/mobile start:dev-client
+```
+
+5. En `.env`, pon `PUSH_ENABLED=true` y reinicia la API (`docker compose up --build -d api`). El token Expo access es opcional (`EXPO_PUSH_ACCESS_TOKEN`); si configuras uno, consérvalo solo en `.env`/secret manager. Inicia sesión en el build con Admin o SuperAdmin y activa push desde el menú de cuenta. El operador no puede registrarse ni recibe avisos.
+
+Prueba con la app en segundo plano: crea una alerta nueva (por ejemplo, escenario `low-fuel` del simulador), verifica que llegue el aviso con el tipo de evento y la placa, ábrelo y confirma que la app actualice el snapshot. Desactiva push/cierra sesión y comprueba que el registro se revoque. El proveedor no garantiza entrega; un envío aceptado no equivale a recepción.
 
 ## Detener / reiniciar
 
